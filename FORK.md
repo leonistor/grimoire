@@ -106,7 +106,8 @@ Change `docker-publish.yml` for the fork:
   secrets.
 - Do not move `latest`; tag a fork release with a semver prerelease (for example `v1.4.0-lex.1`) or
   run the workflow manually with a raw tag. The fleet pins the **digest**, so the tag's shape does
-  not matter to the deployment.
+  not matter to the deployment. Each tag also creates a GitHub Release — the fleet's update watch
+  reads releases, not image tags, and an empty releases list is reported as `unchecked`.
 - Keep the upstream sync workflow out of the publish path.
 
 Smoke the released image before handing it over: `/health` 200, `/` login 200, `/bookmarks` 401,
