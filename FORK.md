@@ -112,6 +112,17 @@ Change `docker-publish.yml` for the fork:
 Smoke the released image before handing it over: `/health` 200, `/` login 200, `/bookmarks` 401,
 cookie 200 after enrolment, bearer 200, revoked bearer 401. Record the digest.
 
+Released 2026-12-07 as tag `v1.4.0-lex.1` (branch `release/v1.4.0-lex.1`, run
+[47896411955](https://github.com/leonistor/grimoire/actions/runs/47896411955)). Image
+`ghcr.io/leonistor/grimoire:1.4.0-lex.1`, anonymously pullable, multi-arch index digest:
+
+```text
+sha256:a55e32e1374e6179ce1320325c58b84488793b76e0de78f1ad5fc6fc584cfcb5
+```
+
+Smoke on the published digest passed: `/health` 200 without a credential, `/login` shell 200,
+`/bookmarks` 401, session 200 after passkey enrolment, minted bearer 200, revoked bearer 401.
+
 ## 5. Fleet handoff (repository `~/work/servers`)
 
 The change `grimoire-access` owns everything on the target; do not add a route, deployment or stack
