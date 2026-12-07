@@ -31,7 +31,7 @@ Use the Serve URL Tailscale prints. Prefer this over opening firewall ports. Det
 
 - Do not change Docker publish to `0.0.0.0:3210:3210` for convenience
 - Do not treat Grimoire as a multi-user public web app — it is single-user and local-trust
-- If you use a reverse proxy, terminate auth at the proxy or VPN and keep Grimoire on `127.0.0.1`
+- If you use a reverse proxy, keep Grimoire on `127.0.0.1`; this fork can also authenticate at the app with a passkey (see [Authentication](./07-authentication.md))
 
 ## Browser access through a reverse proxy
 
@@ -44,7 +44,8 @@ CORS_ORIGINS=https://grimoire.example.com docker compose up -d --force-recreate
 
 Include the scheme and any non-default port. Use commas for more than one exact
 origin. Paths, credentials, and wildcards are rejected. `CORS_ORIGINS` only
-controls the browser origin check; it does not authenticate users, so keep
-authentication at the proxy or VPN.
+controls the browser origin check. This fork can authenticate the daemon
+itself with a passkey; see [Authentication](./07-authentication.md). Keep
+proxy or VPN access control in front of a public host as defense in depth.
 
 Threat model: [SECURITY.md](../SECURITY.md). Docker notes: [docker-deployment.md](./docker-deployment.md).

@@ -16,11 +16,20 @@ import { createBackupSnapshot, applyRetentionPolicy } from "./routes/backup.js";
 import { settingsManager } from "./settings.js";
 import { cronToIntervalMs } from "./lib/cron.js";
 import { BindHostError, resolveBindHost } from "./lib/bind-host.js";
+import { ensureEnrollmentToken } from "./auth/enrollment.js";
 
 const startTime = new Date();
 
 // --- Initialise components ---
 const db = getDatabase(); // opens DB, runs migrations
+try {
+  ensureEnrollmentToken(db);
+} catch (err) {
+  log.error("Authentication setup failed", {
+    error: err instanceof Error ? err.message : String(err),
+  });
+  process.exit(1);
+}
 const queue = new JobQueue(db);
 const worker = new JobWorker(queue);
 const scheduler = new Scheduler();

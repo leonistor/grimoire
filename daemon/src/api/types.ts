@@ -133,6 +133,10 @@ export type UpdateCheckResultDto = ApiDto<"UpdateCheckResult">;
 export type UpdateCheckResponseDto = ApiDto<"UpdateCheckResponse">;
 export type ExportBookmarkDto = ApiDto<"ExportBookmark">;
 
+export type AuthStatusDto = ApiDto<"AuthStatus">;
+export type AuthStatusResponseDto = ApiDto<"AuthStatusResponse">;
+export type AuthLogoutResponseDto = ApiDto<"AuthLogoutResponse">;
+
 export type IntegrationTokenRecordDto = ApiDto<"IntegrationTokenRecord">;
 export type IntegrationTokenCreateRequestDto = ApiDto<"IntegrationTokenCreateRequest">;
 export type IntegrationTokenCreateResultDto = ApiDto<"IntegrationTokenCreateResult">;

@@ -4,6 +4,9 @@
 
 import type {
   AiModelCatalogResponseDto,
+  AuthLogoutResponseDto,
+  AuthStatusDto,
+  AuthStatusResponseDto,
   BackupDestinationDto,
   BackupDestinationPatchDto,
   BackupDestinationResponseDto,
@@ -72,6 +75,12 @@ import type {
   UpdateCheckResponseDto,
   UpdateCheckResultDto,
 } from "../../daemon/src/api/types";
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
 import { demoApiBase, isDemoMode } from "@/demo/enabled";
 import { transport } from "./api/transport";
 
@@ -96,6 +105,11 @@ export function resolveDaemonUrl(
     if (currentOrigin) {
       const parsedOrigin = new URL(currentOrigin);
       if (!isDev || !isLoopbackHostname(parsedOrigin.hostname)) return parsedOrigin.origin;
+      // Keep the development cookie same-site with the Vite origin. Mixing
+      // localhost and 127.0.0.1 makes SameSite=Lax drop the session cookie.
+      if (parsedOrigin.port === "8080") {
+        return `http://${parsedOrigin.hostname}:3210`;
+      }
     }
     return DEFAULT_DAEMON_URL;
   }
@@ -476,6 +490,63 @@ async function apiFetch<T>(
   if (res.status === 204) return undefined as unknown as T;
 
   return res.json() as Promise<T>;
+}
+
+// ─── Authentication ───────────────────────────────────────────────────────────
+
+export type ApiAuthStatus = AuthStatusDto;
+
+export async function getAuthStatus(): Promise<AuthStatusResponseDto> {
+  return apiFetch<AuthStatusResponseDto>("/auth/status");
+}
+
+export async function logout(): Promise<AuthLogoutResponseDto> {
+  return apiFetch<AuthLogoutResponseDto>("/auth/logout", { method: "POST" });
+}
+
+export interface PasskeyOptionsResponse<T> {
+  data: T;
+}
+
+export interface PasskeyVerifyResponse {
+  data: { verified: boolean };
+}
+
+export async function beginPasskeyRegistration(
+  token: string
+): Promise<PasskeyOptionsResponse<PublicKeyCredentialCreationOptionsJSON>> {
+  return apiFetch<PasskeyOptionsResponse<PublicKeyCredentialCreationOptionsJSON>>(
+    "/auth/webauthn/registration/options",
+    { method: "POST", body: JSON.stringify({ token }) }
+  );
+}
+
+export async function verifyPasskeyRegistration(
+  credential: RegistrationResponseJSON,
+  name?: string
+): Promise<PasskeyVerifyResponse> {
+  return apiFetch<PasskeyVerifyResponse>("/auth/webauthn/registration/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential, ...(name ? { name } : {}) }),
+  });
+}
+
+export async function beginPasskeyLogin(): Promise<
+  PasskeyOptionsResponse<PublicKeyCredentialRequestOptionsJSON>
+> {
+  return apiFetch<PasskeyOptionsResponse<PublicKeyCredentialRequestOptionsJSON>>(
+    "/auth/webauthn/authentication/options",
+    { method: "POST" }
+  );
+}
+
+export async function verifyPasskeyLogin(
+  credential: AuthenticationResponseJSON
+): Promise<PasskeyVerifyResponse> {
+  return apiFetch<PasskeyVerifyResponse>("/auth/webauthn/authentication/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
 }
 
 // ─── Health ───────────────────────────────────────────────────────────────────
@@ -1259,10 +1330,17 @@ export async function listIntegrationTokens(): Promise<IntegrationTokenListRespo
   return apiFetch<IntegrationTokenListResponseDto>("/integration-tokens");
 }
 
-export async function createIntegrationToken(name?: string): Promise<IntegrationTokenCreateResponseDto> {
+export async function createIntegrationToken(
+  name?: string,
+  scope?: "full" | "capture"
+): Promise<IntegrationTokenCreateResponseDto> {
+  const body: IntegrationTokenCreateRequestDto = {
+    ...(name ? { name } : {}),
+    ...(scope ? { scope } : {}),
+  };
   return apiFetch<IntegrationTokenCreateResponseDto>("/integration-tokens", {
     method: "POST",
-    ...(name ? { body: JSON.stringify({ name } satisfies IntegrationTokenCreateRequestDto) } : {}),
+    ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
   });
 }
 

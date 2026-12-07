@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import { Combobox } from "@/components/ui/combobox";
 import {
   Select,
@@ -2316,8 +2317,9 @@ function BrowserIntegration() {
   const qc = useQueryClient();
   const [showInstructions, setShowInstructions] = useState(false);
   const [newTokenName, setNewTokenName] = useState("");
+  const [newTokenScope, setNewTokenScope] = useState<"full" | "capture">("full");
   const [showCreate, setShowCreate] = useState(false);
-  const [createdToken, setCreatedToken] = useState<{ token: string } | null>(null);
+  const [createdToken, setCreatedToken] = useState<{ token: string; scope: "full" | "capture" } | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
@@ -2327,11 +2329,13 @@ function BrowserIntegration() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (name: string) => createIntegrationToken(name || undefined),
+    mutationFn: ({ name, scope }: { name: string; scope: "full" | "capture" }) =>
+      createIntegrationToken(name || undefined, scope),
     onSuccess: (result) => {
-      setCreatedToken(result.data);
+      setCreatedToken({ token: result.data.token, scope: result.data.record.scope });
       setShowCreate(false);
       setNewTokenName("");
+      setNewTokenScope("full");
       void qc.invalidateQueries({ queryKey: TOKEN_QUERY_KEY });
     },
     onError: (err: Error) => {
@@ -2361,7 +2365,15 @@ function BrowserIntegration() {
     });
   }
 
-  const tokens = (tokensQuery.data?.data ?? []) as Array<{ id: string; name: string; token_prefix: string; created_at: string; last_used_at: string | null; revoked_at: string | null }>;
+  const tokens = (tokensQuery.data?.data ?? []) as Array<{
+    id: string;
+    name: string;
+    token_prefix: string;
+    scope: "full" | "capture";
+    created_at: string;
+    last_used_at: string | null;
+    revoked_at: string | null;
+  }>;
 
   return (
     <section className="space-y-4">
@@ -2392,7 +2404,7 @@ function BrowserIntegration() {
             <li>Create a new token below and name it after the browser, extension, or integration that will use it.</li>
             <li>Copy the full token shown after creation — it is only displayed once.</li>
             <li>For the official Grimoire browser extension, paste the token into its connection screen.</li>
-            <li>For a bookmarklet, click the new token's "Bookmarklet" button or use the copy link in the token-created message.</li>
+            <li>For a bookmarklet, create a capture-only token: tick "Bookmarklet token" when creating it, then copy the bookmarklet URL from the token-created message.</li>
             <li>Paste the bookmarklet code into a browser bookmark's URL field, or drag the link to your bookmarks bar.</li>
             <li>When clicked, the bookmarklet opens a short-lived Grimoire capture window. Allow popups for the page if your browser blocks it.</li>
             <li>Replace bookmarklets created by older Grimoire versions — create a new token because the old full secret cannot be recovered.</li>
@@ -2418,6 +2430,9 @@ function BrowserIntegration() {
             <p className="font-medium text-sm">Token created — copy it now</p>
             <p className="text-xs">
               This token will not be shown again. If you lose it, create a new one.
+              {createdToken.scope === "capture"
+                ? " It is capture-only: it can save a page but cannot read the library."
+                : ""}
             </p>
             <div className="flex items-center gap-2 mt-1">
               <code className="rounded bg-muted px-2 py-1 text-xs break-all select-all">
@@ -2458,6 +2473,13 @@ function BrowserIntegration() {
       {showCreate && (
         <div className="rounded border p-3 space-y-3">
           <Label className="text-xs">Token name (optional)</Label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox
+              checked={newTokenScope === "capture"}
+              onCheckedChange={(checked) => setNewTokenScope(checked ? "capture" : "full")}
+            />
+            Bookmarklet token (capture only)
+          </label>
           <div className="flex items-center gap-2">
             <Input
               value={newTokenName}
@@ -2466,13 +2488,13 @@ function BrowserIntegration() {
               className="text-xs h-8"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
-                  createMutation.mutate(newTokenName);
+                  createMutation.mutate({ name: newTokenName, scope: newTokenScope });
                 }
               }}
             />
             <Button
               size="sm"
-              onClick={() => createMutation.mutate(newTokenName)}
+              onClick={() => createMutation.mutate({ name: newTokenName, scope: newTokenScope })}
               disabled={createMutation.isPending}
               className="shrink-0"
             >
@@ -2520,6 +2542,9 @@ function BrowserIntegration() {
                   <code className="text-[10px] text-muted-foreground">
                     {token.token_prefix}...
                   </code>
+                  {token.scope === "capture" && (
+                    <Badge variant="outline" className="text-[10px]">capture</Badge>
+                  )}
                   {token.revoked_at && (
                     <span className="text-[10px] text-destructive font-medium">Revoked</span>
                   )}

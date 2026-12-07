@@ -34,18 +34,21 @@ Please include:
 
 ## Security Boundary Summary
 
-Grimoire is local-first, single-user, and loopback-first for `1.4.0`.
+Grimoire is local-first, single-user and loopback-first. This fork can also
+authenticate its own HTTP surface with an owner passkey; see
+[docs/07-authentication.md](./docs/07-authentication.md).
 
 - Native daemon default: `127.0.0.1:3210`.
 - Docker host port default: `127.0.0.1:3210:3210`.
 - The first-party browser UI is trusted from the daemon origin, configured
   loopback development origins, or exact origins explicitly allowlisted for an
   authenticated reverse proxy or VPN.
-- General REST routes remain tokenless and are intended only for first-party
-  loopback use or access through an authenticated proxy or VPN with an exact
-  configured browser origin.
-- MCP and protected local capture endpoints require managed local integration
-  bearer tokens.
+- With `AUTH_REQUIRED` on (the production default), general REST routes require
+  the owner session cookie or a valid integration bearer token. With it off
+  (the local development default), they remain tokenless and are intended only
+  for first-party loopback use.
+- MCP, capture and browser-extension endpoints require managed bearer tokens;
+  token management requires an owner session.
 - Public-network exposure is not a supported Grimoire mode. Any remote access
   must be protected before requests reach the daemon, for example with an
   authenticated tunnel, VPN, or reverse proxy.
@@ -137,10 +140,12 @@ claimed while unauthenticated release URLs return `404`.
 
 - Any local process that can reach `127.0.0.1:3210` can call unprotected REST
   routes. This is part of the local-first trust model.
-- Grimoire is not designed for multi-user hosts or shared public servers in
-  `1.1.0`.
-- DNS rebinding is not fully mitigated and is accepted only because the daemon
-  is loopback-only.
+- Grimoire is not designed for multi-user hosts or shared public servers. The
+  fork's passkey protects a single-owner deployment; it is not a multi-user
+  account system.
+- DNS rebinding is not fully mitigated. When authentication is enabled the
+  session or bearer credential still gates data routes; when it is disabled the
+  daemon is accepted as loopback-only.
 - Content extraction fetches user-supplied public URLs. Protections reduce
   risk, but users should still avoid bookmarking malicious URLs.
 - External AI providers are optional. If configured, provider-bound content and
@@ -179,9 +184,9 @@ When contributing:
 
 ## Future Security Work
 
-These are not shipped in `1.1.0`:
+These are not shipped in this fork:
 
-- Optional authentication for future public or multi-user modes.
+- Multi-user accounts, per-device sessions or a session revocation UI.
 - Per-client rate limiting for authenticated non-local deployment modes.
 - Stronger content-extraction sandboxing.
 - Dedicated security audit logging.

@@ -81,6 +81,116 @@ Request:
 curl http://127.0.0.1:3210/diagnostics
 ```
 
+### Authentication
+
+#### GET /auth/status
+
+Return public authentication and passkey configuration state.
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `AuthStatusResponse` | Authentication status |
+
+#### POST /auth/logout
+
+Clear the owner session cookie.
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `AuthLogoutResponse` | Logout result |
+
+#### POST /auth/webauthn/registration/options
+
+Generate first-time passkey registration options.
+
+Requires the active one-time enrolment token. Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected once a passkey exists.
+
+Request body:
+
+- Content type: `application/json`
+- Schema: `RegistrationOptionsRequest`
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `token` | string | yes | Active one-time enrolment token |
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `WebAuthnOptionsResponse` | Registration options |
+| `401` | application/problem+json | `ProblemDetails` | Invalid enrolment token |
+| `409` | application/problem+json | `ProblemDetails` | A passkey is already configured |
+| `415` | application/problem+json | `ProblemDetails` | Request body is not application/json |
+| `422` | application/problem+json | `ProblemDetails` | Invalid request body |
+
+#### POST /auth/webauthn/registration/verify
+
+Verify a passkey registration response and start a session.
+
+Requires the registration ceremony cookie. On success the credential is stored, the enrolment token is cleared and the owner session cookie is issued.
+
+Request body:
+
+- Content type: `application/json`
+- Schema: `RegistrationVerifyRequest`
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `credential` | WebAuthnCredential | yes |  |
+| `name` | string | no | Optional passkey label |
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `WebAuthnVerifyResponse` | Registration verified |
+| `401` | application/problem+json | `ProblemDetails` | Missing ceremony or failed verification |
+| `409` | application/problem+json | `ProblemDetails` | A passkey is already configured or the credential exists |
+| `415` | application/problem+json | `ProblemDetails` | Request body is not application/json |
+| `422` | application/problem+json | `ProblemDetails` | Invalid request body |
+
+#### POST /auth/webauthn/authentication/options
+
+Generate passkey authentication options.
+
+Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected when no passkey is configured.
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `WebAuthnOptionsResponse` | Authentication options |
+| `409` | application/problem+json | `ProblemDetails` | No passkey is configured |
+
+#### POST /auth/webauthn/authentication/verify
+
+Verify a passkey assertion and start a session.
+
+Requires the authentication ceremony cookie. On success the stored signature counter is updated and the owner session cookie is issued.
+
+Request body:
+
+- Content type: `application/json`
+- Schema: `AuthenticationVerifyRequest`
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `credential` | WebAuthnCredential | yes |  |
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `WebAuthnVerifyResponse` | Authentication verified |
+| `401` | application/problem+json | `ProblemDetails` | Missing ceremony, unknown credential or failed verification |
+| `415` | application/problem+json | `ProblemDetails` | Request body is not application/json |
+| `422` | application/problem+json | `ProblemDetails` | Invalid request body |
+
 ### Updates
 
 #### GET /updates/check
@@ -2661,6 +2771,7 @@ Content-Type: application/json
       "id": "itok_123",
       "name": "Raycast MCP",
       "token_prefix": "limp_it_7fd9",
+      "scope": "full",
       "created_at": "2026-06-01T09:30:00.000Z",
       "last_used_at": null,
       "revoked_at": null
@@ -2673,7 +2784,7 @@ Content-Type: application/json
 
 Create a managed bearer token for an explicit local integration client.
 
-The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a token named `Local integration`.
+Requires an owner session cookie; a bearer token cannot mint more tokens. The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a full-scope token named `Local integration`. Set scope to `capture` for a bookmarklet token that may only call POST /capture.
 
 Request body:
 
@@ -2683,6 +2794,7 @@ Request body:
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `name` | string | no | User-visible integration client name |
+| `scope` | "full" \| "capture" | no | Token scope; defaults to full |
 
 Responses:
 
@@ -2690,8 +2802,9 @@ Responses:
 |---|---|---|---|
 | `201` | application/json | `IntegrationTokenCreateResponse` | Integration token created |
 | `400` | application/problem+json | `ProblemDetails` | Malformed JSON |
+| `401` | application/problem+json | `ProblemDetails` | A session cookie is required |
 | `415` | application/problem+json | `ProblemDetails` | Request body is not application/json |
-| `422` | application/problem+json | `ProblemDetails` | Invalid token name |
+| `422` | application/problem+json | `ProblemDetails` | Invalid token name or scope |
 
 Examples:
 
@@ -2718,6 +2831,7 @@ Content-Type: application/json
       "id": "itok_123",
       "name": "Raycast MCP",
       "token_prefix": "limp_it_7fd9",
+      "scope": "full",
       "created_at": "2026-06-01T09:30:00.000Z",
       "last_used_at": null,
       "revoked_at": null
@@ -5053,6 +5167,108 @@ Response data
 | `read_at` | string \| null | yes | Read timestamp; null means unread |
 | `notes` | string \| null | yes | Personal notes; null when empty |
 
+### AuthStatus
+
+Public authentication state used by the login surface.
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `required` | boolean | yes | Whether the daemon requires a credential for data routes |
+| `authenticated` | boolean | yes | Whether the request carries a valid owner session |
+| `passkey_configured` | boolean | yes | Whether at least one passkey credential is stored |
+| `enrollment_required` | boolean | yes | Whether first-time passkey enrolment is still required |
+
+### AuthStatusResponse
+
+Authentication status
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `data` | AuthStatus | yes |  |
+| `data.required` | boolean | yes | Whether the daemon requires a credential for data routes |
+| `data.authenticated` | boolean | yes | Whether the request carries a valid owner session |
+| `data.passkey_configured` | boolean | yes | Whether at least one passkey credential is stored |
+| `data.enrollment_required` | boolean | yes | Whether first-time passkey enrolment is still required |
+
+### AuthLogoutResult
+
+Logout result
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `ok` | boolean | yes | Whether the session cookie was cleared |
+
+### AuthLogoutResponse
+
+Logout response
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `data` | AuthLogoutResult | yes |  |
+| `data.ok` | boolean | yes | Whether the session cookie was cleared |
+
+### WebAuthnOptions
+
+WebAuthn PublicKeyCredential options generated by SimpleWebAuthn.
+
+Type: `object`
+
+### WebAuthnOptionsResponse
+
+WebAuthn ceremony options
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `data` | WebAuthnOptions | yes |  |
+
+### WebAuthnCredential
+
+WebAuthn registration or authentication response returned by the browser helper.
+
+Type: `object`
+
+### RegistrationOptionsRequest
+
+First-time passkey registration request
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `token` | string | yes | Active one-time enrolment token |
+
+### RegistrationVerifyRequest
+
+Passkey registration response
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `credential` | WebAuthnCredential | yes |  |
+| `name` | string | no | Optional passkey label |
+
+### AuthenticationVerifyRequest
+
+Passkey authentication response
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `credential` | WebAuthnCredential | yes |  |
+
+### WebAuthnVerifyResult
+
+Passkey ceremony result
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `verified` | boolean | yes | Whether the ceremony verified |
+
+### WebAuthnVerifyResponse
+
+Passkey ceremony result
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `data` | WebAuthnVerifyResult | yes |  |
+| `data.verified` | boolean | yes | Whether the ceremony verified |
+
 ### IntegrationTokenRecord
 
 Managed local integration token metadata. Full bearer token values are returned only at creation or rotation.
@@ -5062,6 +5278,7 @@ Managed local integration token metadata. Full bearer token values are returned 
 | `id` | string | yes | Integration token ID |
 | `name` | string | yes | User-visible integration client name |
 | `token_prefix` | string | yes | Redacted token prefix for display and support |
+| `scope` | "full" \| "capture" | yes | Token scope |
 | `created_at` | string | yes | Token creation timestamp |
 | `last_used_at` | string \| null | yes | Most recent successful token use timestamp |
 | `revoked_at` | string \| null | yes | Token revocation timestamp |
@@ -5071,6 +5288,7 @@ Managed local integration token metadata. Full bearer token values are returned 
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `name` | string | no | User-visible integration client name |
+| `scope` | "full" \| "capture" | no | Token scope; defaults to full |
 
 ### IntegrationTokenCreateResult
 
@@ -5083,6 +5301,7 @@ One-time integration token creation or rotation result
 | `record.id` | string | yes | Integration token ID |
 | `record.name` | string | yes | User-visible integration client name |
 | `record.token_prefix` | string | yes | Redacted token prefix for display and support |
+| `record.scope` | "full" \| "capture" | yes | Token scope |
 | `record.created_at` | string | yes | Token creation timestamp |
 | `record.last_used_at` | string \| null | yes | Most recent successful token use timestamp |
 | `record.revoked_at` | string \| null | yes | Token revocation timestamp |
@@ -5099,6 +5318,7 @@ Integration token creation response
 | `data.record.id` | string | yes | Integration token ID |
 | `data.record.name` | string | yes | User-visible integration client name |
 | `data.record.token_prefix` | string | yes | Redacted token prefix for display and support |
+| `data.record.scope` | "full" \| "capture" | yes | Token scope |
 | `data.record.created_at` | string | yes | Token creation timestamp |
 | `data.record.last_used_at` | string \| null | yes | Most recent successful token use timestamp |
 | `data.record.revoked_at` | string \| null | yes | Token revocation timestamp |

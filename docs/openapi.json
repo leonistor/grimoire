@@ -15,6 +15,9 @@
       "name": "System"
     },
     {
+      "name": "Authentication"
+    },
+    {
       "name": "Updates"
     },
     {
@@ -87,6 +90,289 @@
           }
         },
         "x-grimoire-source-method": "GET"
+      }
+    },
+    "/auth/status": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Return public authentication and passkey configuration state.",
+        "operationId": "getAuthStatus",
+        "responses": {
+          "200": {
+            "description": "Authentication status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "GET"
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Clear the owner session cookie.",
+        "operationId": "postAuthLogout",
+        "responses": {
+          "200": {
+            "description": "Logout result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthLogoutResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/registration/options": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Generate first-time passkey registration options.",
+        "description": "Requires the active one-time enrolment token. Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected once a passkey exists.",
+        "operationId": "postAuthWebauthnRegistrationOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationOptionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid enrolment token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A passkey is already configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/registration/verify": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify a passkey registration response and start a session.",
+        "description": "Requires the registration ceremony cookie. On success the credential is stored, the enrolment token is cleared and the owner session cookie is issued.",
+        "operationId": "postAuthWebauthnRegistrationVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnVerifyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing ceremony or failed verification",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A passkey is already configured or the credential exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/authentication/options": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Generate passkey authentication options.",
+        "description": "Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected when no passkey is configured.",
+        "operationId": "postAuthWebauthnAuthenticationOptions",
+        "responses": {
+          "200": {
+            "description": "Authentication options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No passkey is configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/authentication/verify": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify a passkey assertion and start a session.",
+        "description": "Requires the authentication ceremony cookie. On success the stored signature counter is updated and the owner session cookie is issued.",
+        "operationId": "postAuthWebauthnAuthenticationVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticationVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authentication verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnVerifyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing ceremony, unknown credential or failed verification",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
       }
     },
     "/diagnostics": {
@@ -4243,7 +4529,7 @@
           "Integrations"
         ],
         "summary": "Create a managed bearer token for an explicit local integration client.",
-        "description": "The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a token named `Local integration`.",
+        "description": "Requires an owner session cookie; a bearer token cannot mint more tokens. The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a full-scope token named `Local integration`. Set scope to `capture` for a bookmarklet token that may only call POST /capture.",
         "operationId": "postIntegrationTokens",
         "requestBody": {
           "content": {
@@ -4275,6 +4561,16 @@
               }
             }
           },
+          "401": {
+            "description": "A session cookie is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "415": {
             "description": "Request body is not application/json",
             "content": {
@@ -4286,7 +4582,7 @@
             }
           },
           "422": {
-            "description": "Invalid token name",
+            "description": "Invalid token name or scope",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10512,6 +10808,172 @@
         ],
         "additionalProperties": false
       },
+      "AuthStatus": {
+        "type": "object",
+        "description": "Public authentication state used by the login surface.",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "Whether the daemon requires a credential for data routes"
+          },
+          "authenticated": {
+            "type": "boolean",
+            "description": "Whether the request carries a valid owner session"
+          },
+          "passkey_configured": {
+            "type": "boolean",
+            "description": "Whether at least one passkey credential is stored"
+          },
+          "enrollment_required": {
+            "type": "boolean",
+            "description": "Whether first-time passkey enrolment is still required"
+          }
+        },
+        "required": [
+          "required",
+          "authenticated",
+          "passkey_configured",
+          "enrollment_required"
+        ],
+        "additionalProperties": false
+      },
+      "AuthStatusResponse": {
+        "type": "object",
+        "description": "Authentication status",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuthStatus"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "AuthLogoutResult": {
+        "type": "object",
+        "description": "Logout result",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the session cookie was cleared"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "AuthLogoutResponse": {
+        "type": "object",
+        "description": "Logout response",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuthLogoutResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnOptions": {
+        "type": "object",
+        "description": "WebAuthn PublicKeyCredential options generated by SimpleWebAuthn.",
+        "properties": {},
+        "additionalProperties": true
+      },
+      "WebAuthnOptionsResponse": {
+        "type": "object",
+        "description": "WebAuthn ceremony options",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebAuthnOptions"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnCredential": {
+        "type": "object",
+        "description": "WebAuthn registration or authentication response returned by the browser helper.",
+        "properties": {},
+        "additionalProperties": true
+      },
+      "RegistrationOptionsRequest": {
+        "type": "object",
+        "description": "First-time passkey registration request",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Active one-time enrolment token"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationVerifyRequest": {
+        "type": "object",
+        "description": "Passkey registration response",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/WebAuthnCredential"
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional passkey label",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "additionalProperties": false
+      },
+      "AuthenticationVerifyRequest": {
+        "type": "object",
+        "description": "Passkey authentication response",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/WebAuthnCredential"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnVerifyResult": {
+        "type": "object",
+        "description": "Passkey ceremony result",
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "description": "Whether the ceremony verified"
+          }
+        },
+        "required": [
+          "verified"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnVerifyResponse": {
+        "type": "object",
+        "description": "Passkey ceremony result",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebAuthnVerifyResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "IntegrationTokenRecord": {
         "type": "object",
         "description": "Managed local integration token metadata. Full bearer token values are returned only at creation or rotation.",
@@ -10527,6 +10989,14 @@
           "token_prefix": {
             "type": "string",
             "description": "Redacted token prefix for display and support"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Token scope",
+            "enum": [
+              "full",
+              "capture"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -10550,6 +11020,7 @@
           "id",
           "name",
           "token_prefix",
+          "scope",
           "created_at",
           "last_used_at",
           "revoked_at"
@@ -10563,6 +11034,14 @@
             "type": "string",
             "description": "User-visible integration client name",
             "maxLength": 120
+          },
+          "scope": {
+            "type": "string",
+            "description": "Token scope; defaults to full",
+            "enum": [
+              "full",
+              "capture"
+            ]
           }
         },
         "additionalProperties": false

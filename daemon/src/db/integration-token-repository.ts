@@ -26,6 +26,7 @@ function publicToken(row: IntegrationTokenRow): PublicIntegrationToken {
     id: row.id,
     name: row.name,
     token_prefix: row.token_prefix,
+    scope: row.scope,
     created_at: row.created_at,
     last_used_at: row.last_used_at,
     revoked_at: row.revoked_at,
@@ -58,15 +59,18 @@ export class IntegrationTokenRepository {
     return row ? publicToken(row) : null;
   }
 
-  create(name: string): CreatedIntegrationToken {
+  create(
+    name: string,
+    scope: "full" | "capture" = "full"
+  ): CreatedIntegrationToken {
     const token = generateIntegrationToken();
     const row = this.db
-      .query<IntegrationTokenRow, [string, string, string]>(
-        `INSERT INTO integration_tokens (name, token_hash, token_prefix)
-         VALUES (?, ?, ?)
+      .query<IntegrationTokenRow, [string, string, string, string]>(
+        `INSERT INTO integration_tokens (name, token_hash, token_prefix, scope)
+         VALUES (?, ?, ?, ?)
          RETURNING *`
       )
-      .get(name, hashIntegrationToken(token), displayPrefix(token));
+      .get(name, hashIntegrationToken(token), displayPrefix(token), scope);
 
     if (!row) throw new Error("Failed to create integration token");
     return { token, record: publicToken(row) };

@@ -26,11 +26,15 @@ import { createUpdatesRoute } from "./routes/updates.js";
 import { createReprocessRoute } from "./routes/reprocess.js";
 import { createMediaRoute } from "./routes/media.js";
 import { createIntegrationTokensRoute } from "./routes/integration-tokens.js";
-import { createCaptureRoute } from "./routes/capture.js";
+import { createCaptureRoute, createBookmarkletRoute } from "./routes/capture.js";
+import { createAuthRoute } from "./routes/auth.js";
 import { createDemoRoute } from "./routes/demo.js";
 import { createBrowserIntegrationRoute } from "./routes/browser-integration.js";
 import { createRevisitRoute } from "./routes/revisit.js";
-import { validatePresentedIntegrationToken } from "./lib/integration-auth.js";
+import { AuthRepository } from "./db/auth-repository.js";
+import { SessionService } from "./auth/session.js";
+import { requireCredential } from "./auth/middleware.js";
+import type { PasskeyVerifiers } from "./auth/webauthn.js";
 import { join } from "path";
 import { existsSync } from "fs";
 
@@ -41,6 +45,11 @@ export interface AppDeps {
   version: string;
   staticDir?: string | false;
   dataDir?: string;
+  /** Override the config default; tests use false to keep the local-first build. */
+  authRequired?: boolean;
+  /** Test seam for passkey verification; production uses SimpleWebAuthn. */
+  webauthn?: PasskeyVerifiers;
+  enrollmentTokenFile?: string;
 }
 
 const IMPORT_MAX_BYTES = 10 * 1024 * 1024;
@@ -101,7 +110,7 @@ function allowedBrowserOrigins(): Set<string> {
     `http://[::1]:${Config.PORT}`,
   ]);
 
-  for (const origin of Config.CORS_ORIGINS) {
+  for (const origin of [Config.PUBLIC_ORIGIN, ...Config.CORS_ORIGINS]) {
     const normalized = normalizeOrigin(origin);
     if (normalized) {
       origins.add(normalized);
@@ -288,36 +297,59 @@ function registerStaticFrontend(app: Hono, staticDir: string): void {
 }
 
 /**
+ * Serves the SPA shell for browser navigations before the credential gate.
+ * The shell contains no data and lets the client choose the login route.
+ */
+function serveSpaShell(staticDir: string | false) {
+  return async (c: Context, next: Next): Promise<Response | void> => {
+    if (staticDir === false || !isFrontendNavigation(c)) {
+      await next();
+      return;
+    }
+
+    const indexFile = Bun.file(join(staticDir, "index.html"));
+    if (!(await indexFile.exists())) {
+      await next();
+      return;
+    }
+
+    return new Response(indexFile, {
+      headers: {
+        "Cache-Control": "no-cache",
+        "Content-Type": "text/html; charset=utf-8",
+      },
+    });
+  };
+}
+
+/**
  * Creates and configures the Hono application.
  * Does NOT start the server — call Bun.serve() in index.ts.
  */
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
+  const staticDir = deps.staticDir === false
+    ? false
+    : deps.staticDir ?? join(import.meta.dir, "../../dist");
+  const authRequired = deps.authRequired ?? Config.AUTH_REQUIRED;
+  const authRepo = new AuthRepository(deps.db);
+  const sessions = new SessionService(authRepo);
 
   // Middleware
   app.use("*", applySecurityHeaders);
   app.use("*", applyBrowserExtensionCors);
   app.use("*", enforceLocalOrigin);
   app.use("*", enforceRequestBodyLimits);
+  app.use("*", serveSpaShell(staticDir));
+  app.use("*", requireCredential({ db: deps.db, sessions, required: authRequired }));
   app.use(
     "*",
     cors({
       origin: (origin) => (isAllowedLocalOrigin(origin) ? origin : undefined),
+      credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "X-LittleImp-Frontend"],
     })
-  );
-  app.use(
-    "*",
-    validatePresentedIntegrationToken(
-      deps.db,
-      new Set([
-        "/mcp",
-        "/capture",
-        "/integrations/browser/v1/capabilities",
-        "/integrations/browser/v1/taxonomy",
-      ])
-    )
   );
 
   // JSON error handler — never leak internal details in production
@@ -334,8 +366,21 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ error: message }, 500);
   });
 
-  // Routes
+  // Public routes
   app.route("/", createHealthRoute(deps));
+  app.route(
+    "/",
+    createAuthRoute({
+      db: deps.db,
+      sessions,
+      required: authRequired,
+      verifiers: deps.webauthn,
+      enrollmentTokenFile: deps.enrollmentTokenFile,
+    })
+  );
+  app.route("/", createBookmarkletRoute());
+
+  // Data routes (the gate above runs before all of them)
   app.route("/", createDiagnosticsRoute(deps));
   app.route("/", createBookmarksRoute({ db: deps.db, queue: deps.queue, dataDir: deps.dataDir ?? Config.DATA_DIR }));
   app.route("/", createRevisitRoute(deps.db));
@@ -355,12 +400,15 @@ export function createApp(deps: AppDeps): Hono {
   app.route("/", createBackupRoute({ db: deps.db, dbPath: join(Config.DATA_DIR, "littleimp.db") }));
   app.route("/", createUpdatesRoute());
   app.route("/", createReprocessRoute({ db: deps.db, queue: deps.queue }));
-  app.route("/", createIntegrationTokensRoute({ db: deps.db }));
+  app.route(
+    "/",
+    createIntegrationTokensRoute({ db: deps.db, sessions, authRequired })
+  );
   app.route("/", createMcpRoute({ db: deps.db, queue: deps.queue, version: deps.version }));
   app.route("/", createDemoRoute({ db: deps.db }));
 
-  if (deps.staticDir !== false) {
-    registerStaticFrontend(app, deps.staticDir ?? join(import.meta.dir, "../../dist"));
+  if (staticDir !== false) {
+    registerStaticFrontend(app, staticDir);
   }
 
   return app;

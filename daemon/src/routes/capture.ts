@@ -453,7 +453,7 @@ export function createCaptureRoute(deps: CaptureDeps): Hono {
   const captureRepo = new CaptureRepository(deps.db);
 
   // POST /capture — protected local integration one-click bookmark capture
-  router.post("/capture", requireIntegrationToken(deps.db), async (c) => {
+  router.post("/capture", requireIntegrationToken(deps.db, ["full", "capture"]), async (c) => {
     let body: unknown;
     try {
       body = await c.req.json();
@@ -552,6 +552,16 @@ export function createCaptureRoute(deps: CaptureDeps): Hono {
       }
     }
   });
+
+  return router;
+}
+
+/**
+ * Public bookmarklet surface. Opened from arbitrary pages, so it must not
+ * require a session; it receives the capture token through postMessage.
+ */
+export function createBookmarkletRoute(): Hono {
+  const router = new Hono();
 
   // GET /capture/bookmarklet.js — same-origin script used by the top-level bridge
   router.get("/capture/bookmarklet.js", (c) => {

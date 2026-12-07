@@ -5,6 +5,7 @@ import {
   createTag,
   deleteTag,
   fetchAiModels,
+  getAuthStatus,
   importBookmarksFile,
   listLibraryAggregates,
   listBookmarks,
@@ -17,6 +18,7 @@ import {
   updateBookmark,
 } from "./api";
 import type { LibraryAggregatesParams, ListBookmarksParams } from "./api";
+import { resetFetchImplementation, setFetchImplementation } from "./api/transport";
 
 describe("daemon URL resolution", () => {
   it("defaults to the packaged daemon URL when no override is configured", () => {
@@ -41,12 +43,41 @@ describe("daemon URL resolution", () => {
 
   it("keeps the Vite development frontend pointed at the daemon port", () => {
     expect(resolveDaemonUrl(undefined, "http://127.0.0.1:8080", true)).toBe("http://127.0.0.1:3210");
+    expect(resolveDaemonUrl(undefined, "http://localhost:8080", true)).toBe("http://localhost:3210");
   });
 
   it("rejects non-loopback daemon URL overrides", () => {
     expect(() => resolveDaemonUrl("https://example.com:3220")).toThrow(
       "VITE_DAEMON_URL must point to localhost, 127.0.0.1, or ::1"
     );
+  });
+});
+
+describe("credentialed API requests", () => {
+  it("sends cookies with auth status requests", async () => {
+    let received: RequestInit | undefined;
+    const restore = setFetchImplementation(async (_input, init) => {
+      received = init;
+      return new Response(
+        JSON.stringify({
+          data: {
+            required: true,
+            authenticated: false,
+            passkey_configured: false,
+            enrollment_required: true,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+
+    try {
+      await getAuthStatus();
+      expect(received?.credentials).toBe("include");
+    } finally {
+      restore();
+      resetFetchImplementation();
+    }
   });
 });
 

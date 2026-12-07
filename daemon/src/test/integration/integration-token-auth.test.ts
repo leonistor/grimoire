@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { createApp } from "../../server.js";
 import { JobQueue } from "../../queue.js";
 import { makeTestDb } from "../helpers/db.js";
+import { sessionCookie } from "../helpers/auth.js";
 
 type IntegrationTokenRecord = {
   id: string;
@@ -62,6 +63,7 @@ describe("integration token authentication", () => {
       headers: {
         "Content-Type": "application/json",
         Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
       },
       body: JSON.stringify({ name }),
     });
@@ -92,7 +94,9 @@ describe("integration token authentication", () => {
     expect(created.record.last_used_at).toBeNull();
     expect(created.record.revoked_at).toBeNull();
 
-    const listRes = await app.request("/integration-tokens");
+    const listRes = await app.request("/integration-tokens", {
+      headers: { Cookie: sessionCookie(db) },
+    });
     expect(listRes.status).toBe(200);
     const list = (await listRes.json()) as IntegrationTokenListResponse;
     expect(list.data).toEqual([created.record]);
@@ -106,6 +110,7 @@ describe("integration token authentication", () => {
         "Content-Type": "text/plain",
         "Content-Length": "14",
         Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
       },
       body: '{"name":"MCP"}',
     });
@@ -125,7 +130,9 @@ describe("integration token authentication", () => {
     const valid = await callMcp(bearer(token));
     expect(valid.status).not.toBe(401);
 
-    const listRes = await app.request("/integration-tokens");
+    const listRes = await app.request("/integration-tokens", {
+      headers: { Cookie: sessionCookie(db) },
+    });
     const list = (await listRes.json()) as IntegrationTokenListResponse;
     const used = list.data.find((item) => item.id === record.id);
     expect(used?.last_used_at).toEqual(expect.any(String));
@@ -136,7 +143,10 @@ describe("integration token authentication", () => {
 
     const rotateRes = await app.request(`/integration-tokens/${created.record.id}/rotate`, {
       method: "POST",
-      headers: { Origin: "http://127.0.0.1:3210" },
+      headers: {
+        Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
+      },
     });
     expect(rotateRes.status).toBe(200);
     const rotated = (await rotateRes.json()) as IntegrationTokenCreateResponse;
@@ -151,7 +161,10 @@ describe("integration token authentication", () => {
 
     const revokeRes = await app.request(`/integration-tokens/${created.record.id}`, {
       method: "DELETE",
-      headers: { Origin: "http://127.0.0.1:3210" },
+      headers: {
+        Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
+      },
     });
     expect(revokeRes.status).toBe(204);
 

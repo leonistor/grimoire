@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: mode === "demo" ? normalizeDemoBase(env.VITE_DEMO_BASE) : "/",
     server: {
-      host: "127.0.0.1",
+      host: "localhost",
       port: 8080,
       hmr: {
         overlay: false,

@@ -6,6 +6,15 @@ import React from "react";
 
 // ─── Mock heavy deps ──────────────────────────────────────────────────────────
 
+vi.mock("@/hooks/use-auth", () => ({
+  authKeys: { status: ["auth", "status"] },
+  useAuthStatus: () => ({
+    data: { data: { required: false, authenticated: true } },
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
 vi.mock("@/components/ui/sidebar", () => ({
   Sidebar: ({ children }: { children: React.ReactNode }) => <div data-testid="sidebar">{children}</div>,
   SidebarContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

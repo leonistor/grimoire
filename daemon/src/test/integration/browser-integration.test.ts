@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { createApp } from "../../server.js";
 import { JobQueue } from "../../queue.js";
 import { makeTestDb } from "../helpers/db.js";
+import { sessionCookie } from "../helpers/auth.js";
 
 describe("browser extension integration", () => {
   let db: Database;
@@ -24,7 +25,11 @@ describe("browser extension integration", () => {
   async function token(): Promise<string> {
     const response = await app.request("/integration-tokens", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "http://127.0.0.1:3210" },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
+      },
       body: JSON.stringify({ name: "Grimoire Companion" }),
     });
     const body = (await response.json()) as { data: { token: string } };

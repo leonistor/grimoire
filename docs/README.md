@@ -18,6 +18,7 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | [Development](./04-development.md) | Local frontend + daemon |
 | [Install without Docker](./05-install-without-docker.md) | Native install on macOS/Linux |
 | [Remote access](./06-remote-access.md) | Loopback default and safe remote use |
+| [Authentication](./07-authentication.md) | Passkey login, sessions and integration token scopes |
 | [FAQ](./faq.md) | Common questions |
 
 ## Reference

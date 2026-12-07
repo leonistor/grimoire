@@ -540,6 +540,17 @@ export async function installMockDaemon(
       return fulfillJson(route, makeHealthResponse());
     }
 
+    if (pathname === "/auth/status") {
+      return fulfillJson(route, {
+        data: {
+          required: false,
+          authenticated: true,
+          passkey_configured: false,
+          enrollment_required: false,
+        },
+      });
+    }
+
     if (pathname === "/categories") return fulfillJson(route, { data: [] });
     if (pathname === "/domains") return fulfillJson(route, { data: [] });
     if (pathname === "/tags") return fulfillJson(route, { data: [] });

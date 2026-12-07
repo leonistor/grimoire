@@ -197,12 +197,12 @@ CORS_ORIGINS=http://127.0.0.1:3211 docker compose up -d --force-recreate
 
 ## Remote Access
 
-Grimoire is designed for local-first, single-user use. Integration token auth
-does not turn the daemon into a public server because most first-party REST
-routes remain tokenless. Public reverse proxy configurations are intentionally
-omitted because authentication varies by deployment. If you need remote access,
-put the service behind an authenticated tunnel, VPN, or reverse proxy that
-enforces authentication before traffic reaches Grimoire. Set `CORS_ORIGINS` to
+Grimoire is designed for local-first, single-user use. This fork can also
+authenticate the daemon itself with an owner passkey: set `PUBLIC_ORIGIN` to
+the browser-facing origin, keep `AUTH_REQUIRED=true`, and follow
+[Authentication](./07-authentication.md). Public reverse proxy configurations
+are still deployment-specific; keep an authenticated tunnel, VPN or reverse
+proxy in front of a public host as defense in depth. Set `CORS_ORIGINS` to
 the exact browser-facing origin so the first-party UI can make writes through
 that proxy:
 

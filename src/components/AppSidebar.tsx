@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useMemo, type CSSProperties } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { listSuggestions, createCategory, updateCategory, deleteCategory, listCategories, type ApiCategory } from "@/lib/api";
+import { listSuggestions, createCategory, updateCategory, deleteCategory, listCategories, logout, type ApiCategory } from "@/lib/api";
+import { authKeys, useAuthStatus } from "@/hooks/use-auth";
 import { suggestionKeys } from "@/hooks/use-suggestions";
 import { bookmarkKeys, type UICategory } from "@/hooks/use-bookmarks";
 import {
@@ -53,7 +54,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TagCount, DomainCount } from "@/types/bookmark";
-import { FolderOpen, Tag, Clock, Flame, Hash, Globe, ChevronDown, ChevronRight, ExternalLink, History, Bot, Plus, X, Archive, Check, Pencil, Trash2, FolderInput, Settings, GripVertical, BookmarkCheck } from "lucide-react";
+import { FolderOpen, Tag, Clock, Flame, Hash, Globe, ChevronDown, ChevronRight, ExternalLink, History, Bot, Plus, X, Archive, Check, Pencil, Trash2, FolderInput, Settings, GripVertical, BookmarkCheck, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
@@ -405,6 +406,7 @@ export function AppSidebar({
   );
 
   const qc = useQueryClient();
+  const authStatus = useAuthStatus();
 
   // Full category tree (needed to resolve name → id and for move targets)
   const { data: apiCategories = [] } = useQuery({
@@ -1108,6 +1110,28 @@ export function AppSidebar({
                     {!collapsed && <span className="text-xs">Settings</span>}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                {!isDemoMode && authStatus.data?.data.required && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => {
+                        void (async () => {
+                          try {
+                            await logout();
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Sign out failed");
+                          } finally {
+                            await qc.invalidateQueries({ queryKey: authKeys.status });
+                            navigate("/login", { replace: true });
+                          }
+                        })();
+                      }}
+                      tooltip={collapsed ? "Sign out" : undefined}
+                    >
+                      <LogOut className="h-3.5 w-3.5 shrink-0" />
+                      {!collapsed && <span className="text-xs">Sign out</span>}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

@@ -49,10 +49,10 @@ routes and the login page; the fleet route then trusts the upstream like it trus
 session cookie or a valid integration token. A test enumerates `app.routes` and fails when a path is
 neither public nor gated — that test is the guard against a route added later outside the gate.
 
-**Passkey.** `@simplewebauthn/server` is the candidate library (a dependency pick; confirm before
-adding). RP ID `bookmarks.parsedw.ink`, origin `https://bookmarks.parsedw.ink`; registration happens
-once, assertion is the login. Store the credential and signature counter in SQLite. Challenges and
-ceremony state are short-lived and bound to the ceremony, never in a process-global.
+**Passkey.** `@simplewebauthn/server` 14.1.0 with `@simplewebauthn/browser` 14.0.0 (confirmed).
+RP ID `bookmarks.parsedw.ink`, origin `https://bookmarks.parsedw.ink`; registration happens once,
+assertion is the login. Store the credential and signature counter in SQLite. Challenges and
+ceremony state are short-lived signed cookies bound to the ceremony, never in a process-global.
 
 **Session.** HMAC-signed cookie, `HttpOnly`, `Secure`, `SameSite=Lax`, 30 days. No session table:
 the signature is the session. The signing key is generated on first start and stored in SQLite, so a
@@ -62,9 +62,9 @@ restore keeps it and a restart does not sign anyone out.
 to a file the daemon refuses to start without; cleared on first registration. Recovery is
 re-enrolment — there is no second factor and no password reset.
 
-**Agents.** Any valid integration token is accepted as the bearer under the gate, so REST and MCP
-use one secret and revocation is the existing delete. This widens an integration token to the whole
-API; state that in the docs, and add a scope field only if it stops being one owner.
+**Agents.** A valid integration token is accepted as the bearer under the gate; token management
+requires a session. `full` tokens cover REST and MCP; `capture` tokens only cover the bookmarklet.
+Revocation is the existing delete and takes effect immediately.
 
 **CORS.** Keep the existing origin allowlist and browser-extension handling; the fleet compose sets
 `CORS_ORIGINS=https://bookmarks.parsedw.ink`.

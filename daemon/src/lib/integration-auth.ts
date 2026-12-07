@@ -4,7 +4,7 @@ import { IntegrationTokenRepository } from "../db/integration-token-repository.j
 
 const BEARER_REALM = 'Bearer realm="littleimp-local-integrations"';
 
-function unauthorized(c: Context, detail: string): Response {
+export function unauthorized(c: Context, detail: string): Response {
   c.header("WWW-Authenticate", BEARER_REALM);
   return c.json(
     {
@@ -18,7 +18,7 @@ function unauthorized(c: Context, detail: string): Response {
   );
 }
 
-function bearerToken(c: Context): string | null {
+export function bearerToken(c: Context): string | null {
   const raw = c.req.header("authorization");
   if (!raw) return null;
   const match = raw.match(/^Bearer\s+(.+)$/i);
@@ -26,7 +26,10 @@ function bearerToken(c: Context): string | null {
   return token || null;
 }
 
-export function requireIntegrationToken(db: Database) {
+export function requireIntegrationToken(
+  db: Database,
+  allowedScopes: ReadonlyArray<"full" | "capture"> = ["full"]
+) {
   const repo = new IntegrationTokenRepository(db);
 
   return async (c: Context, next: Next): Promise<Response | void> => {
@@ -45,33 +48,8 @@ export function requireIntegrationToken(db: Database) {
       return unauthorized(c, "The integration bearer token is invalid, rotated, or revoked");
     }
 
-    await next();
-  };
-}
-
-export function validatePresentedIntegrationToken(db: Database, skipPaths: ReadonlySet<string> = new Set()) {
-  const repo = new IntegrationTokenRepository(db);
-
-  return async (c: Context, next: Next): Promise<Response | void> => {
-    if (c.req.method === "OPTIONS" || skipPaths.has(c.req.path)) {
-      await next();
-      return;
-    }
-
-    const raw = c.req.header("authorization");
-    if (!raw) {
-      await next();
-      return;
-    }
-
-    const token = bearerToken(c);
-    if (!token) {
-      return unauthorized(c, "Authorization must use a bearer integration token");
-    }
-
-    const record = repo.verify(token);
-    if (!record) {
-      return unauthorized(c, "The integration bearer token is invalid, rotated, or revoked");
+    if (!allowedScopes.includes(record.scope)) {
+      return unauthorized(c, "The integration bearer token does not have the required scope");
     }
 
     await next();

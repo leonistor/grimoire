@@ -230,11 +230,14 @@ Grimoire is local-first and loopback-first:
 
 - Native daemon default: `127.0.0.1:3210`.
 - Docker host port default: `127.0.0.1:3210:3210`.
-- General REST routes are intended for first-party loopback use.
-- MCP and protected capture endpoints require managed local integration bearer
-  tokens.
-- Public-network exposure is not a supported mode; put an authenticated tunnel,
-  VPN, or reverse proxy in front of it if you deliberately need remote access.
+- When `AUTH_REQUIRED` is on (the production default), every data route needs
+  the owner session cookie or a valid integration bearer token.
+- When it is off (the local development default), general REST routes are
+  intended for first-party loopback use only.
+- MCP, capture and browser-extension routes always require a managed bearer
+  token; token management itself requires an owner session.
+- A public host needs the app-level passkey and a proxy, VPN or firewall in
+  front of it. See [Authentication](./docs/07-authentication.md).
 
 The static public demo is a separate client-only build: it ships synthetic
 fixtures, keeps session mutations in memory, makes no daemon or provider
@@ -322,22 +325,17 @@ curl http://127.0.0.1:3210/health
 
 ### MCP
 
-Grimoire exposes Streamable HTTP MCP at `http://127.0.0.1:3210/mcp`. Create
-a local integration token first:
-
-```sh
-curl -X POST http://127.0.0.1:3210/integration-tokens \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Local MCP client"}'
-```
-
-Use the returned token as `Authorization: Bearer ...`.
+Grimoire exposes Streamable HTTP MCP at `http://127.0.0.1:3210/mcp`. Create a
+local integration token in **Settings → Browser Integration** (token
+management requires a signed-in owner session), then use the returned `full`
+token as `Authorization: Bearer ...`.
 
 ### Browser Bookmarklet
 
-Settings -> Browser Integration can create a token-backed bookmarklet. Drag it
-to your browser bookmarks bar, then click it on a page to capture the current
-URL, title, and selected text into Grimoire.
+Settings -> Browser Integration can create a token-backed bookmarklet. Create
+it with the **Bookmarklet token (capture only)** option, then drag it to your
+browser bookmarks bar and click it on a page to capture the current URL, title
+and selected text into Grimoire.
 
 The bookmarklet opens a short-lived local Grimoire capture window so restrictive
 page CSPs (including GitHub's) cannot block the request. Grimoire reports
@@ -406,6 +404,7 @@ Guides in this repo (also on the web at **[goniszewski.com/grimoire](https://gon
 - [Development](./docs/04-development.md)
 - [Install without Docker](./docs/05-install-without-docker.md)
 - [Remote access](./docs/06-remote-access.md)
+- [Authentication](./docs/07-authentication.md)
 - [FAQ](./docs/faq.md)
 
 Reference and engineering:

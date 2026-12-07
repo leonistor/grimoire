@@ -29,6 +29,13 @@ import {
   type InstallerRunner,
 } from "./update/upgrade.js";
 import { localHealthUrl, restartCommandForPlatform } from "./restore-recovery.js";
+import { Config } from "./config.js";
+import { closeDatabase, getDatabase } from "./db/database.js";
+import { AuthRepository } from "./db/auth-repository.js";
+import {
+  clearEnrollmentTokenFile,
+  writeEnrollmentTokenFile,
+} from "./auth/enrollment.js";
 
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:3210";
 
@@ -391,6 +398,8 @@ function usage(): string {
     "  grimoire backup verify --file <snapshot-directory> [--json]",
     "  grimoire backup verify --encrypted --file FILE [--json] [--password-file FILE]",
     "  grimoire diagnostics [--json] [--daemon-url URL]",
+    "  grimoire auth status [--json]",
+    "  grimoire auth reset --yes [--json]",
     "",
     "Migration commands (experimental; v0.5 SQLite only):",
     "  grimoire migrate inspect --data-dir <v0.5-data-dir> [--json] [--daemon-url URL]",
@@ -1053,6 +1062,100 @@ async function handleBackupCommand(args: string[], io: CliRuntime): Promise<numb
   throw new CliError(`Unknown backup command: ${command}`, 2);
 }
 
+async function handleAuthCommand(args: string[], io: CliRuntime): Promise<number> {
+  const parsed = parseArgs(args, {
+    booleanFlags: ["--json", "--yes"],
+    valueFlags: [],
+  });
+  const [command, ...extra] = parsed.positionals;
+  if (extra.length > 0) {
+    throw new CliError(`Unexpected argument for auth: ${extra[0]}`, 2);
+  }
+  if (!command || command === "--help" || command === "-h") {
+    io.stdout(
+      [
+        "Usage:",
+        "  grimoire auth status [--json]",
+        "  grimoire auth reset --yes [--json]",
+      ].join("\n")
+    );
+    return command ? 0 : 2;
+  }
+
+  const json = parsed.flags.has("--json");
+  const db = getDatabase();
+  try {
+    const repo = new AuthRepository(db);
+
+    if (command === "status") {
+      const data = {
+        auth_required: Config.AUTH_REQUIRED,
+        public_origin: Config.PUBLIC_ORIGIN,
+        passkey_configured: repo.hasPasskey(),
+        enrollment_required: Config.AUTH_REQUIRED && !repo.hasPasskey(),
+        enrollment_token_configured: repo.hasEnrollmentToken(),
+        enrollment_token_file: Config.AUTH_ENROLLMENT_TOKEN_FILE,
+      };
+      if (json) {
+        printJson(io, data);
+      } else {
+        io.stdout(`Authentication required: ${data.auth_required ? "yes" : "no"}`);
+        io.stdout(`Public origin: ${data.public_origin}`);
+        io.stdout(`Passkey configured: ${data.passkey_configured ? "yes" : "no"}`);
+        io.stdout(`Enrolment token configured: ${data.enrollment_token_configured ? "yes" : "no"}`);
+        io.stdout(`Enrolment token file: ${data.enrollment_token_file}`);
+      }
+      return 0;
+    }
+
+    if (command === "reset") {
+      if (!parsed.flags.has("--yes")) {
+        throw new CliError("auth reset requires --yes", 2);
+      }
+
+      const removed = repo.deleteAllPasskeys();
+      repo.clearEnrollmentToken();
+      repo.clearSessionSecret();
+      clearEnrollmentTokenFile();
+
+      let tokenSource: "environment" | "file";
+      if (Config.AUTH_ENROLLMENT_TOKEN) {
+        repo.setEnrollmentToken(Config.AUTH_ENROLLMENT_TOKEN);
+        tokenSource = "environment";
+      } else {
+        const token = repo.createEnrollmentToken();
+        writeEnrollmentTokenFile(token);
+        tokenSource = "file";
+      }
+
+      const result = {
+        reset: true,
+        passkeys_removed: removed,
+        enrollment_token_source: tokenSource,
+        enrollment_token_file:
+          tokenSource === "file" ? Config.AUTH_ENROLLMENT_TOKEN_FILE : null,
+        restart_required: true,
+      };
+      if (json) {
+        printJson(io, result);
+      } else {
+        io.stdout(`Passkeys removed: ${removed}`);
+        io.stdout(
+          tokenSource === "file"
+            ? `New enrolment token written to ${Config.AUTH_ENROLLMENT_TOKEN_FILE}.`
+            : "New enrolment token is supplied by AUTH_ENROLLMENT_TOKEN."
+        );
+        io.stdout("Restart the daemon before enrolling the replacement passkey.");
+      }
+      return 0;
+    }
+
+    throw new CliError(`Unknown auth command: ${command}`, 2);
+  } finally {
+    closeDatabase();
+  }
+}
+
 async function handleDiagnosticsCommand(args: string[], io: CliRuntime): Promise<number> {
   const parsed = parseArgs(args, {
     booleanFlags: ["--json"],
@@ -1094,6 +1197,9 @@ export async function runLittleImpCli(args: string[], options: CliIO = {}): Prom
     }
     if (command === "diagnostics") {
       return await handleDiagnosticsCommand(rest, io);
+    }
+    if (command === "auth") {
+      return await handleAuthCommand(rest, io);
     }
     throw new CliError(`Unknown command: ${command}`, 2);
   } catch (err) {
