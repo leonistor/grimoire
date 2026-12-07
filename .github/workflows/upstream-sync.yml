@@ -1,0 +1,83 @@
+name: Upstream sync check
+
+# Watches goniszewski/grimoire and opens or refreshes a single catch-up issue
+# when upstream/main moves ahead of chore/baseline. It is a signal, not an
+# auto-merge: follow CATCHUP.md, merge the upstream release tag, then forward
+# the baseline into the feature streams.
+#
+# Scheduled workflows run from the repository's default branch, so this check
+# becomes live once the workflow file reaches main (the first release merge).
+
+on:
+  schedule:
+    - cron: "0 7 * * 1" # Mondays 07:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  BASE_BRANCH: chore/baseline
+  UPSTREAM_URL: https://github.com/goniszewski/grimoire.git
+
+concurrency:
+  group: upstream-sync-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.repository == 'leonistor/grimoire'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the fork baseline
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ env.BASE_BRANCH }}
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch upstream main --tags
+
+      - name: Compare with upstream
+        id: diff
+        run: |
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          AHEAD=$(git rev-list --count HEAD..upstream/main)
+          LATEST_TAG=$(git describe --tags --abbrev=0 upstream/main 2>/dev/null || echo "none")
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "upstream/main is $AHEAD commit(s) ahead of ${BASE_BRANCH} (latest tag: $LATEST_TAG)"
+
+      - name: Open or refresh the catch-up issue
+        if: steps.diff.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AHEAD: ${{ steps.diff.outputs.ahead }}
+          UPSTREAM_SHA: ${{ steps.diff.outputs.upstream_sha }}
+          LATEST_TAG: ${{ steps.diff.outputs.latest_tag }}
+        run: |
+          TITLE="chore: upstream catch-up"
+          BODY=$(cat <<EOF
+          upstream/main is ${AHEAD} commit(s) ahead of \`${BASE_BRANCH}\`, at \`${UPSTREAM_SHA}\`.
+          Latest upstream release tag: \`${LATEST_TAG}\`.
+
+          This is a signal, not an auto-merge. Follow \`CATCHUP.md\`: merge the upstream
+          release tag into \`${BASE_BRANCH}\`, forward it into \`feat/access\` and
+          \`feat/vocabulary\`, and run \`npm run check\` before the next release tag.
+          EOF
+          )
+          NUMBER=$(gh issue list --state open --limit 100 --json number,title \
+            --jq '.[] | select(.title == "chore: upstream catch-up") | .number' | head -n 1)
+          if [ -n "$NUMBER" ]; then
+            gh issue edit "$NUMBER" --title "$TITLE" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      - name: Nothing to sync
+        if: steps.diff.outputs.ahead == '0'
+        run: echo "${BASE_BRANCH} is up to date with upstream/main."
