@@ -205,10 +205,13 @@ export interface ApiCategoryRecord {
 type ApiTagDto = TagListResponseDto["data"][number];
 type ApiTagRecordDto = TagResponseDto["data"];
 
+export type ApiTagStatus = "active" | "deprecated";
+
 export interface ApiTag {
   id: ApiTagDto["id"];
   name: ApiTagDto["name"];
   description: ApiTagDto["description"];
+  status: ApiTagStatus;
   created_at: ApiTagDto["created_at"];
   bookmark_count: ApiTagDto["bookmark_count"];
 }
@@ -217,6 +220,7 @@ export interface ApiTagRecord {
   id: ApiTagRecordDto["id"];
   name: ApiTagRecordDto["name"];
   description: ApiTagRecordDto["description"];
+  status: ApiTagStatus;
   created_at: ApiTagRecordDto["created_at"];
 }
 
@@ -825,7 +829,7 @@ export async function renameTag(id: string, name: string): Promise<ApiTagRespons
   return updateTag(id, { name });
 }
 
-/** Update a tag's name and/or description. A null or blank description clears it. */
+/** Update a tag's name, description and/or status. A null or blank description clears it. */
 export async function updateTag(id: string, patch: TagUpdateRequestDto): Promise<ApiTagResponse> {
   return apiFetch<ApiTagResponse>(`/tags/${id}`, {
     method: "PUT",

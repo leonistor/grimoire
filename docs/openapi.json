@@ -6753,6 +6753,14 @@
             "maxLength": 500,
             "nullable": true
           },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; only active tags are eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "Creation timestamp",
@@ -6763,6 +6771,7 @@
           "id",
           "name",
           "description",
+          "status",
           "created_at"
         ],
         "additionalProperties": false
@@ -6785,6 +6794,14 @@
             "maxLength": 500,
             "nullable": true
           },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; only active tags are eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "Creation timestamp",
@@ -6800,6 +6817,7 @@
           "id",
           "name",
           "description",
+          "status",
           "created_at",
           "bookmark_count"
         ],
@@ -6827,7 +6845,7 @@
       },
       "TagUpdateRequest": {
         "type": "object",
-        "description": "At least one of name or description is required",
+        "description": "At least one of name, description or status is required",
         "properties": {
           "name": {
             "type": "string",
@@ -6839,6 +6857,14 @@
             "description": "Tag description; blank or null clears it, omitted leaves it unchanged",
             "maxLength": 500,
             "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
           }
         },
         "additionalProperties": false

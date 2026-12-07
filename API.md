@@ -1162,6 +1162,7 @@ Content-Type: application/json
       "id": "tag_rag",
       "name": "rag",
       "description": "Retrieval-augmented generation notes",
+      "status": "active",
       "created_at": "2026-06-01T09:30:00.000Z",
       "bookmark_count": 1
     }
@@ -1215,6 +1216,7 @@ Content-Type: application/json
     "id": "tag_rag",
     "name": "rag",
     "description": "Retrieval-augmented generation notes",
+    "status": "active",
     "created_at": "2026-06-01T09:30:00.000Z"
   }
 }
@@ -1241,6 +1243,7 @@ Request body:
 |---|---|---:|---|
 | `name` | string | no | New tag name, normalized to lowercase |
 | `description` | string \| null | no | Tag description; blank or null clears it, omitted leaves it unchanged |
+| `status` | "active" \| "deprecated" | no | Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification |
 
 Responses:
 
@@ -3759,6 +3762,7 @@ Tag row returned by create and attach endpoints
 | `id` | string | yes | Tag ID |
 | `name` | string | yes | Tag name |
 | `description` | string \| null | yes | Optional tag description |
+| `status` | "active" \| "deprecated" | yes | Tag lifecycle status; only active tags are eligible for classification |
 | `created_at` | string | yes | Creation timestamp |
 
 ### TagWithCount
@@ -3770,6 +3774,7 @@ Tag row with active bookmark count returned by tag listings
 | `id` | string | yes | Tag ID |
 | `name` | string | yes | Tag name |
 | `description` | string \| null | yes | Optional tag description |
+| `status` | "active" \| "deprecated" | yes | Tag lifecycle status; only active tags are eligible for classification |
 | `created_at` | string | yes | Creation timestamp |
 | `bookmark_count` | integer | yes | Active bookmark count |
 
@@ -3782,12 +3787,13 @@ Tag row with active bookmark count returned by tag listings
 
 ### TagUpdateRequest
 
-At least one of name or description is required
+At least one of name, description or status is required
 
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `name` | string | no | New tag name, normalized to lowercase |
 | `description` | string \| null | no | Tag description; blank or null clears it, omitted leaves it unchanged |
+| `status` | "active" \| "deprecated" | no | Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification |
 
 ### TagListResponse
 
@@ -3807,6 +3813,7 @@ Response data
 | `data.id` | string | yes | Tag ID |
 | `data.name` | string | yes | Tag name |
 | `data.description` | string \| null | yes | Optional tag description |
+| `data.status` | "active" \| "deprecated" | yes | Tag lifecycle status; only active tags are eligible for classification |
 | `data.created_at` | string | yes | Creation timestamp |
 
 ### Domain
