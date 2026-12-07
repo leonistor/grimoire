@@ -37,6 +37,43 @@ function insertBookmark(db: Database): string {
   return id;
 }
 
+function addTag(db: Database, name: string, status: "active" | "deprecated" = "active"): void {
+  db.run("INSERT INTO tags (id, name, status) VALUES (?, ?, ?)", [
+    crypto.randomUUID(),
+    name,
+    status,
+  ]);
+}
+
+function attachedTagNames(db: Database, bookmarkId: string): string[] {
+  return db
+    .query<{ name: string }, [string]>(
+      `SELECT t.name FROM tags t JOIN bookmark_tags bt ON bt.tag_id = t.id
+       WHERE bt.bookmark_id = ? ORDER BY t.name`
+    )
+    .all(bookmarkId)
+    .map((row) => row.name);
+}
+
+interface RunRow {
+  model: string;
+  prompt_version: string;
+  candidates: string;
+  selected_tags: string;
+  rejected_tags: string;
+  confidence: number | null;
+}
+
+function classificationRuns(db: Database, bookmarkId: string): RunRow[] {
+  return db
+    .query<RunRow, [string]>(
+      `SELECT model, prompt_version, candidates, selected_tags, rejected_tags, confidence
+       FROM vocabulary_classification_runs WHERE bookmark_id = ?
+       ORDER BY created_at, rowid`
+    )
+    .all(bookmarkId);
+}
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe("enrichBookmark", () => {
@@ -56,6 +93,8 @@ describe("enrichBookmark", () => {
 
   it("parses valid LLM JSON and persists summary, tags, category", async () => {
     const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+    addTag(db, "web-dev");
 
     globalThis.fetch = mockFetch(async () =>
       makeLlmResponse(
@@ -85,13 +124,17 @@ describe("enrichBookmark", () => {
     ).get(bookmarkId);
     expect(content?.summary).toBe("A great article about TypeScript.");
 
-    // Tags should be linked
-    const tags = db.query<{ name: string }, [string]>(
-      `SELECT t.name FROM tags t JOIN bookmark_tags bt ON bt.tag_id = t.id WHERE bt.bookmark_id = ?`
-    ).all(bookmarkId);
-    const tagNames = tags.map((t) => t.name).sort();
-    expect(tagNames).toContain("typescript");
-    expect(tagNames).toContain("web-dev");
+    // Only active vocabulary tags should be linked
+    expect(attachedTagNames(db, bookmarkId)).toEqual(["typescript", "web-dev"]);
+
+    const runs = classificationRuns(db, bookmarkId);
+    expect(runs).toHaveLength(1);
+    expect(runs[0].model).toBe("test-model");
+    expect(runs[0].prompt_version).toBe("enrichment-tags-v1");
+    expect(JSON.parse(runs[0].candidates)).toEqual(["typescript", "web-dev"]);
+    expect(JSON.parse(runs[0].selected_tags)).toEqual(["typescript", "web-dev"]);
+    expect(JSON.parse(runs[0].rejected_tags)).toEqual([]);
+    expect(runs[0].confidence).toBe(0.9);
 
     // Category should be linked
     const cat = db.query<{ name: string }, [string]>(
@@ -102,6 +145,9 @@ describe("enrichBookmark", () => {
 
   it("sanitises tags to lowercase hyphenated format", async () => {
     const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+    addTag(db, "web-dev");
+    addTag(db, "node-js");
 
     globalThis.fetch = mockFetch(async () =>
       makeLlmResponse(
@@ -119,14 +165,128 @@ describe("enrichBookmark", () => {
       content: "Content",
     });
 
-    const tags = db.query<{ name: string }, [string]>(
-      `SELECT t.name FROM tags t JOIN bookmark_tags bt ON bt.tag_id = t.id WHERE bt.bookmark_id = ?`
-    ).all(bookmarkId);
-    const tagNames = tags.map((t) => t.name);
+    const tagNames = attachedTagNames(db, bookmarkId);
+    expect(tagNames).toEqual(["node-js", "typescript", "web-dev"]);
     // All tags should be lowercase and contain only letters/digits/hyphens
     for (const name of tagNames) {
       expect(name).toMatch(/^[a-z0-9-]+$/);
     }
+  });
+
+  it("drops invented tags and records them as rejected evidence", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+
+    globalThis.fetch = mockFetch(async () =>
+      makeLlmResponse(
+        JSON.stringify({
+          summary: "Summary.",
+          tags: ["typescript", "invented"],
+          category: "Article",
+          confidence: 0.8,
+        })
+      ));
+
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Title",
+      content: "Content",
+    });
+
+    expect(attachedTagNames(db, bookmarkId)).toEqual(["typescript"]);
+    const invented = db.query("SELECT id FROM tags WHERE name = 'invented'").get();
+    expect(invented).toBeNull();
+
+    const runs = classificationRuns(db, bookmarkId);
+    expect(runs).toHaveLength(1);
+    expect(JSON.parse(runs[0].selected_tags)).toEqual(["typescript"]);
+    expect(JSON.parse(runs[0].rejected_tags)).toEqual(["invented"]);
+  });
+
+  it("does not attach deprecated tags", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "legacy", "deprecated");
+
+    globalThis.fetch = mockFetch(async () =>
+      makeLlmResponse(
+        JSON.stringify({
+          summary: "Summary.",
+          tags: ["legacy"],
+          category: "Article",
+          confidence: 0.8,
+        })
+      ));
+
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Title",
+      content: "Content",
+    });
+
+    expect(attachedTagNames(db, bookmarkId)).toEqual([]);
+    const runs = classificationRuns(db, bookmarkId);
+    expect(JSON.parse(runs[0].selected_tags)).toEqual([]);
+    expect(JSON.parse(runs[0].rejected_tags)).toEqual(["legacy"]);
+  });
+
+  it("attaches no tags when the active vocabulary is empty", async () => {
+    const bookmarkId = insertBookmark(db);
+
+    globalThis.fetch = mockFetch(async () =>
+      makeLlmResponse(
+        JSON.stringify({
+          summary: "Summary.",
+          tags: ["anything"],
+          category: "Article",
+          confidence: 0.8,
+        })
+      ));
+
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Title",
+      content: "Content",
+    });
+
+    expect(attachedTagNames(db, bookmarkId)).toEqual([]);
+    const tagCount = db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM tags").get();
+    expect(tagCount?.count).toBe(0);
+    const runs = classificationRuns(db, bookmarkId);
+    expect(JSON.parse(runs[0].candidates)).toEqual([]);
+    expect(JSON.parse(runs[0].rejected_tags)).toEqual(["anything"]);
+  });
+
+  it("appends a new evidence row on a re-run without rewriting the first", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+
+    globalThis.fetch = mockFetch(async () =>
+      makeLlmResponse(
+        JSON.stringify({
+          summary: "Summary.",
+          tags: ["typescript"],
+          category: "Article",
+          confidence: 0.8,
+        })
+      ));
+
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Title",
+      content: "Content",
+    });
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Title",
+      content: "Content",
+    });
+
+    const runs = classificationRuns(db, bookmarkId);
+    expect(runs).toHaveLength(2);
+    expect(runs.map((run) => JSON.parse(run.selected_tags))).toEqual([
+      ["typescript"],
+      ["typescript"],
+    ]);
   });
 
   it("uses 'Other' category for unknown category strings", async () => {
@@ -334,6 +494,7 @@ describe("enrichBookmark", () => {
 
   it("can fill missing category and tags while preserving existing fields", async () => {
     const bookmarkId = insertBookmark(db);
+    addTag(db, "ai-generated");
 
     globalThis.fetch = mockFetch(async () =>
       makeLlmResponse(

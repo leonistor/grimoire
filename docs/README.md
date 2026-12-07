@@ -26,6 +26,7 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | Doc | What it covers |
 | --- | --- |
 | [docker-deployment.md](./docker-deployment.md) | Docker deployment details |
+| [VOCABULARY.md](./VOCABULARY.md) | Tag statuses, vocabulary classification evidence and backfill |
 | [diagnostics.md](./diagnostics.md) | Diagnostics surface |
 | [api-contract.json](./api-contract.json) | API contract source of truth |
 

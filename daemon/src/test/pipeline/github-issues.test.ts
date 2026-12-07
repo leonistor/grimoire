@@ -320,12 +320,14 @@ describe("GitHub issue extraction", () => {
     expect(parseGitHubIssueUrl("https://github.com/littleimp/demo/issues/-5")).toBeNull();
   });
 
-  it("merges extracted tags with existing manual tags on reprocess", async () => {
+  it("merges extracted tags with existing manual tags and drops unknown labels", async () => {
     const db: Database = makeTestDb();
     const repo = new BookmarkRepository(db);
     const issueUrl = "https://github.com/littleimp/demo/issues/77";
     const bookmark = repo.create(issueUrl, "GitHub Issue");
     repo.addTag(bookmark.id, "manual");
+    db.run("INSERT INTO tags (id, name, status) VALUES ('tag-bug', 'bug', 'active')");
+    db.run("INSERT INTO tags (id, name, status) VALUES ('tag-import', 'import', 'active')");
 
     globalThis.fetch = mockFetch(async (input) => {
       const url = String(input);
@@ -340,7 +342,7 @@ describe("GitHub issue extraction", () => {
           title: "Capture issue labels",
           body: "Labels should merge into bookmark tags.",
           state: "open",
-          labels: [{ name: "bug" }, { name: "import" }],
+          labels: [{ name: "bug" }, { name: "import" }, { name: "stray-label" }],
           created_at: "2026-06-01T10:00:00Z",
           updated_at: "2026-06-01T10:00:00Z",
           user: { login: "alice" },
@@ -357,6 +359,9 @@ describe("GitHub issue extraction", () => {
     });
 
     const updated = repo.findById(bookmark.id);
-    expect(updated?.tags).toEqual(expect.arrayContaining(["bug", "import", "manual"]))
+    expect(updated?.tags).toEqual(expect.arrayContaining(["bug", "import", "manual"]));
+    expect(updated?.tags).not.toContain("stray-label");
+    const stray = db.query("SELECT id FROM tags WHERE name = 'stray-label'").get();
+    expect(stray).toBeNull();
   });
 });

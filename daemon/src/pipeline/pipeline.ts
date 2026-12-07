@@ -23,8 +23,8 @@ import { fetchPage } from "./fetcher.js";
 import { extractContent } from "./extractor.js";
 import { enrichBookmark } from "../ai/enrichment.js";
 import { getEmbedding, buildEmbedInput } from "../ai/embeddings.js";
-import { BookmarkRepository } from "../db/bookmark-repository.js";
 import { EmbeddingRepository } from "../db/embedding-repository.js";
+import { VocabularyRepository } from "../db/vocabulary-repository.js";
 import { BookmarkContentRow } from "../db/types.js";
 import { resolveRuntimeSettings } from "../runtime-settings.js";
 import {
@@ -281,11 +281,12 @@ export async function runPipeline(
     );
     const extractedTags = normalizeExtractedTags(extracted.tags);
     if (extractedTags.length > 0 && !preserveExistingFields) {
-      // Merge with existing tags rather than replacing them. Manual/imported
-      // tags must survive re-extraction; the AI enrichment stage follows the
-      // same merge (INSERT OR IGNORE) philosophy for consistency.
-      const tagRepo = new BookmarkRepository(db);
-      for (const tag of extractedTags) tagRepo.addTag(bookmarkId, tag);
+      // Automatic extraction may only attach existing active tags; it never
+      // creates vocabulary. Manual/imported tags must survive re-extraction,
+      // and the enrichment stage follows the same active-only rule.
+      const vocabularyRepo = new VocabularyRepository(db);
+      const { selected } = vocabularyRepo.selectActive(extractedTags);
+      for (const tag of selected) vocabularyRepo.attach(bookmarkId, tag.id);
     }
     setStatus(db, bookmarkId, "extracted");
   })();

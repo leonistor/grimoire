@@ -2254,6 +2254,14 @@
           "maxLength": 500,
           "nullable": true
         },
+        "status": {
+          "type": "string",
+          "description": "Tag lifecycle status; only active tags are eligible for classification",
+          "enum": [
+            "active",
+            "deprecated"
+          ]
+        },
         "created_at": {
           "type": "string",
           "description": "Creation timestamp",
@@ -2264,6 +2272,7 @@
         "id",
         "name",
         "description",
+        "status",
         "created_at"
       ],
       "additionalProperties": false,
@@ -2286,6 +2295,14 @@
           "maxLength": 500,
           "nullable": true
         },
+        "status": {
+          "type": "string",
+          "description": "Tag lifecycle status; only active tags are eligible for classification",
+          "enum": [
+            "active",
+            "deprecated"
+          ]
+        },
         "created_at": {
           "type": "string",
           "description": "Creation timestamp",
@@ -2301,6 +2318,7 @@
         "id",
         "name",
         "description",
+        "status",
         "created_at",
         "bookmark_count"
       ],
@@ -2340,11 +2358,19 @@
           "description": "Tag description; blank or null clears it, omitted leaves it unchanged",
           "maxLength": 500,
           "nullable": true
+        },
+        "status": {
+          "type": "string",
+          "description": "Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification",
+          "enum": [
+            "active",
+            "deprecated"
+          ]
         }
       },
       "required": [],
       "additionalProperties": false,
-      "description": "At least one of name or description is required"
+      "description": "At least one of name, description or status is required"
     },
     "TagListResponse": {
       "type": "object",
@@ -8334,6 +8360,7 @@
                   "id": "tag_rag",
                   "name": "rag",
                   "description": "Retrieval-augmented generation notes",
+                  "status": "active",
                   "created_at": "2026-06-01T09:30:00.000Z",
                   "bookmark_count": 1
                 }
@@ -8398,6 +8425,7 @@
                 "id": "tag_rag",
                 "name": "rag",
                 "description": "Retrieval-augmented generation notes",
+                "status": "active",
                 "created_at": "2026-06-01T09:30:00.000Z"
               }
             }

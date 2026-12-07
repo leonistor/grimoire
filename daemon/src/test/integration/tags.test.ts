@@ -40,16 +40,17 @@ describe("Tags API", () => {
 
   // ─── POST /tags ───────────────────────────────────────────────────────────
 
-  it("POST /tags creates a tag", async () => {
+  it("POST /tags creates an active tag", async () => {
     const res = await app.request("/tags", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "typescript" }),
     });
     expect(res.status).toBe(201);
-    const json = await res.json() as { data: { id: string; name: string } };
+    const json = await res.json() as { data: { id: string; name: string; status: string } };
     expect(json.data.name).toBe("typescript");
     expect(json.data.id).toBeString();
+    expect(json.data.status).toBe("active");
   });
 
   it("POST /tags is idempotent — returns 200 for duplicate tag name", async () => {
@@ -196,6 +197,42 @@ describe("Tags API", () => {
     expect(res.status).toBe(422);
   });
 
+  it("PUT /tags/:id deprecates and reactivates a tag without detaching it", async () => {
+    const { data: bm } = await createBookmark("https://example.com/status");
+    const { data: tag } = await createTag("typescript");
+    await attachTag(bm.id, "typescript");
+
+    const deprecated = await putTag(tag.id, { status: "deprecated" });
+    expect(deprecated.status).toBe(200);
+    expect((await deprecated.json() as { data: { status: string } }).data.status).toBe("deprecated");
+
+    const list = await (await app.request("/tags")).json() as {
+      data: Array<{ id: string; status: string }>;
+    };
+    expect(list.data.find((t) => t.id === tag.id)?.status).toBe("deprecated");
+
+    const bookmark = await (await app.request(`/bookmarks/${bm.id}`)).json() as {
+      data: { tags: string[] };
+    };
+    expect(bookmark.data.tags).toContain("typescript");
+
+    const reactivated = await putTag(tag.id, { status: "active" });
+    expect(reactivated.status).toBe(200);
+    expect((await reactivated.json() as { data: { status: string } }).data.status).toBe("active");
+  });
+
+  it("PUT /tags/:id rejects an invalid status", async () => {
+    const { data: tag } = await createTag("typescript");
+
+    const res = await putTag(tag.id, { status: "archived" });
+    expect(res.status).toBe(422);
+
+    const list = await (await app.request("/tags")).json() as {
+      data: Array<{ id: string; status: string }>;
+    };
+    expect(list.data.find((t) => t.id === tag.id)?.status).toBe("active");
+  });
+
   it("PUT /tags/:id returns 404 for unknown tags", async () => {
     const res = await app.request("/tags/does-not-exist", {
       method: "PUT",
@@ -267,7 +304,7 @@ describe("Tags API", () => {
     expect(blank.data.description).toBeNull();
   });
 
-  it("PUT /tags/:id validates description and requires name or description", async () => {
+  it("PUT /tags/:id validates description and requires name, description or status", async () => {
     const { data: tag } = await createTag("typescript");
     expect((await putTag(tag.id, { description: "x".repeat(501) })).status).toBe(422);
     expect((await putTag(tag.id, { description: 5 })).status).toBe(422);
