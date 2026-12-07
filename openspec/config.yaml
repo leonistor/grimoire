@@ -1,0 +1,64 @@
+schema: spec-driven
+
+context: |
+  Language: en
+  All artifacts must be written in en.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: personal fork of goniszewski/grimoire, a local-first bookmark
+  manager. React 18 + Vite + TypeScript frontend in src/, Bun + Hono daemon in
+  daemon/, SQLite under ~/.local/share/littleimp (native) or /data (container).
+
+  Fork purpose: two independent streams, both branched from the v1.4.0 tag.
+  - access: the daemon authenticates its own front door with a passkey and a
+    signed session cookie for the owner, plus an integration token for agents.
+    Goal: every data route requires a credential; only /health, /auth/* and the
+    login surface are public. Deployed behind the fleet proxy at
+    https://bookmarks.parsedw.ink (host server.parsedw.ink), container bound to
+    127.0.0.1:3210, data at /srv/tools/grimoire/data mounted as /data.
+  - vocabulary: tags gain an active/deprecated status, vocabulary classification
+    may only choose tags from the active vocabulary, and each
+    vocabulary_classification_runs record is immutable evidence. The pipeline
+    stage keeps the name enrichment; vocabulary classification names the
+    tag-selection act. Existing stray tags are backfilled.
+
+  Branch policy: feat/access and feat/vocabulary; never commit to main. One
+  fork release tag when both streams are green. Image:
+  ghcr.io/leonistor/grimoire, pinned by digest in the fleet repository. No
+  upstream pull request; one upstream issue with the measured case.
+
+  Working plan: FORK.md at the repository root is fork-only and moves to
+  ../_project-work/grimoire/ once that workspace exists. The fleet deployment,
+  route, DNS, backups and runbook live in the separate servers repository
+  (change grimoire-access), not here.
+
+  Sources of truth: daemon behaviour in daemon/src, API contract in
+  docs/api-contract.json (generated docs via npm run docs:api), product docs in
+  docs/, agent instructions in AGENTS.md. Do not hand-edit generated API docs.
+
+  Verification: npm run check is the full gate (check:fast + release metadata +
+  API doc drift + production build); npm run check:fast is the pre-commit hook
+  (lint, type-check, frontend and daemon tests). Focused frontend tests use
+  npm test -- <path>; daemon tests use cd daemon && bun test <path>.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
