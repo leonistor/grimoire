@@ -26,8 +26,10 @@ FROM oven/bun:1-slim AS runtime
 # Create non-root user
 RUN groupadd -r littleimp && useradd -r -g littleimp littleimp
 
-# Install necessary system dependencies
-RUN apt-get update && apt-get install -y \
+# Install necessary system dependencies. `upgrade` picks up the Debian security
+# updates the base image was built before; the image is scanned by the fleet's
+# weekly imagewatch, and a rebuild is the fix path for those findings.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
