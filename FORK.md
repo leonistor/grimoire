@@ -124,6 +124,19 @@ sha256:a55e32e1374e6179ce1320325c58b84488793b76e0de78f1ad5fc6fc584cfcb5
 Smoke on the published digest passed: `/health` 200 without a credential, `/login` shell 200,
 `/bookmarks` 401, session 200 after passkey enrolment, minted bearer 200, revoked bearer 401.
 
+Released 2026-12-08 as tag `v1.4.0-lex.2` (branch `release/v1.4.0-lex.2`, run
+[48052961867](https://github.com/leonistor/grimoire/actions/runs/48052961867)). A rebuild of the
+same 1.4.0 source for the fleet's imagewatch findings: the runtime stage now applies Debian
+security upgrades at build, and the daemon's `cross-spawn` is 7.1.2. Image
+`ghcr.io/leonistor/grimoire:1.4.0-lex.2`, anonymously pullable, multi-arch index digest:
+
+```text
+sha256:c81ac5acc7a9e19f2467339f2e7a30d0a039ab3484a1dcbbcda21d21cbf27cd1
+```
+
+Smoke on the published digest passed: `/health` 200, `/` and `/login` 200 as `text/html`,
+`/bookmarks` 401 without a credential, the existing bearer 200, MCP `initialize` 200.
+
 ## 5. Fleet handoff (repository `~/work/servers`)
 
 The change `grimoire-access` owns everything on the target; do not add a route, deployment or stack
