@@ -139,6 +139,7 @@ export type AuthLogoutResponseDto = ApiDto<"AuthLogoutResponse">;
 
 export type IntegrationTokenRecordDto = ApiDto<"IntegrationTokenRecord">;
 export type IntegrationTokenCreateRequestDto = ApiDto<"IntegrationTokenCreateRequest">;
+export type AppleShortcutRequestDto = ApiDto<"AppleShortcutRequest">;
 export type IntegrationTokenCreateResultDto = ApiDto<"IntegrationTokenCreateResult">;
 export type IntegrationTokenCreateResponseDto = ApiDto<"IntegrationTokenCreateResponse">;
 export type IntegrationTokenListResponseDto = ApiDto<"IntegrationTokenListResponse">;

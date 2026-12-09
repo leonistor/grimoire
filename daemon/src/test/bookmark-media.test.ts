@@ -16,7 +16,7 @@ import {
 function imageResponse(opts: {
   url: string;
   contentType?: string;
-  body?: Uint8Array<ArrayBufferLike>;
+  body?: Uint8Array<ArrayBuffer>;
   contentLength?: string;
 }): Response {
   const headers = new Headers({

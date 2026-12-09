@@ -86,6 +86,12 @@ export const Config = {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean),
+  // Comma-separated extra hostnames accepted in the Host header, for clients
+  // that reach the daemon by name without a browser origin in CORS_ORIGINS.
+  ALLOWED_HOSTS: (process.env.ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean),
   LOG_FORMAT: (process.env.LOG_FORMAT ??
     (NODE_ENV === "production" ? "json" : "pretty")) as "pretty" | "json",
   NODE_ENV,
