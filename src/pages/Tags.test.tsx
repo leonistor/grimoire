@@ -29,6 +29,7 @@ function makeTag(overrides: Partial<ApiTag> = {}): ApiTag {
     id: "tag-1",
     name: "typescript",
     description: null,
+    status: "active",
     created_at: "2026-05-31T12:00:00Z",
     bookmark_count: 42,
     ...overrides,
@@ -40,6 +41,7 @@ function makeTagRecord(overrides: Partial<ApiTagRecord> = {}): ApiTagRecord {
     id: "tag-1",
     name: "typescript",
     description: null,
+    status: "active",
     created_at: "2026-05-31T12:00:00Z",
     ...overrides,
   };
@@ -87,6 +89,37 @@ describe("Tags page", () => {
     expect(screen.getByRole("link", { name: "Open #typescript tag" })).toHaveAttribute(
       "href",
       "/tags/typescript"
+    );
+  });
+
+  it("shows a deprecated tag and reactivates it", async () => {
+    mockedListTags.mockResolvedValue({ data: [makeTag({ status: "deprecated" })] });
+    mockedUpdateTag.mockResolvedValue({
+      data: makeTagRecord({ status: "active" }),
+    });
+
+    renderTagsPage();
+
+    expect(await screen.findByText("deprecated")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate typescript tag" }));
+
+    await waitFor(() =>
+      expect(mockedUpdateTag).toHaveBeenCalledWith("tag-1", { status: "active" })
+    );
+  });
+
+  it("deprecates an active tag from the management surface", async () => {
+    mockedListTags.mockResolvedValue({ data: [makeTag()] });
+    mockedUpdateTag.mockResolvedValue({
+      data: makeTagRecord({ status: "deprecated" }),
+    });
+
+    renderTagsPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deprecate typescript tag" }));
+
+    await waitFor(() =>
+      expect(mockedUpdateTag).toHaveBeenCalledWith("tag-1", { status: "deprecated" })
     );
   });
 

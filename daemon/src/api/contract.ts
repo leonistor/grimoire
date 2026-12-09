@@ -638,9 +638,13 @@ const schemas = {
       id: stringSchema("Tag ID"),
       name: stringSchema("Tag name"),
       description: nullable(stringSchema("Optional tag description", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; only active tags are eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
     },
-    ["id", "name", "description", "created_at"],
+    ["id", "name", "description", "status", "created_at"],
     "Tag row returned by create and attach endpoints"
   ),
   TagWithCount: objectSchema(
@@ -648,10 +652,14 @@ const schemas = {
       id: stringSchema("Tag ID"),
       name: stringSchema("Tag name"),
       description: nullable(stringSchema("Optional tag description", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; only active tags are eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
       bookmark_count: integerSchema("Active bookmark count", { minimum: 0 }),
     },
-    ["id", "name", "description", "created_at", "bookmark_count"],
+    ["id", "name", "description", "status", "created_at", "bookmark_count"],
     "Tag row with active bookmark count returned by tag listings"
   ),
   TagRequest: objectSchema(
@@ -665,9 +673,13 @@ const schemas = {
     {
       name: stringSchema("New tag name, normalized to lowercase", { maxLength: 50 }),
       description: nullable(stringSchema("Tag description; blank or null clears it, omitted leaves it unchanged", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
     },
     [],
-    "At least one of name or description is required"
+    "At least one of name, description or status is required"
   ),
   TagListResponse: envelope(arrayOf(ref("TagWithCount"), "Tags")),
   TagResponse: envelope(ref("TagRecord")),
@@ -2049,6 +2061,7 @@ const exampleTag = {
   id: "tag_rag",
   name: "rag",
   description: "Retrieval-augmented generation notes",
+  status: "active",
   created_at: exampleTimestamp,
 } as const;
 

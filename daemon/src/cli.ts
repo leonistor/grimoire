@@ -36,6 +36,7 @@ import {
   clearEnrollmentTokenFile,
   writeEnrollmentTokenFile,
 } from "./auth/enrollment.js";
+import { VocabularyRepository } from "./db/vocabulary-repository.js";
 
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:3210";
 
@@ -400,6 +401,9 @@ function usage(): string {
     "  grimoire diagnostics [--json] [--daemon-url URL]",
     "  grimoire auth status [--json]",
     "  grimoire auth reset --yes [--json]",
+    "",
+    "Vocabulary commands:",
+    "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]",
     "",
     "Migration commands (experimental; v0.5 SQLite only):",
     "  grimoire migrate inspect --data-dir <v0.5-data-dir> [--json] [--daemon-url URL]",
@@ -1174,6 +1178,81 @@ async function handleDiagnosticsCommand(args: string[], io: CliRuntime): Promise
   return 0;
 }
 
+function readKeepFile(path: string): string[] {
+  let content: string;
+  try {
+    content = readFileSync(path, "utf-8");
+  } catch {
+    throw new CliError(`Cannot read keep file: ${path}`, 1);
+  }
+  return content
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, "").trim())
+    .filter((line) => line.length > 0);
+}
+
+async function handleVocabularyCommand(args: string[], io: CliRuntime): Promise<number> {
+  const parsed = parseArgs(args, {
+    booleanFlags: ["--json", "--dry-run", "--yes"],
+    valueFlags: ["--keep"],
+  });
+  const [command, ...extra] = parsed.positionals;
+  if (extra.length > 0) {
+    throw new CliError(`Unexpected argument for vocabulary: ${extra[0]}`, 2);
+  }
+  if (!command || command === "--help" || command === "-h") {
+    io.stdout(
+      ["Usage:", "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]"].join("\n")
+    );
+    return command ? 0 : 2;
+  }
+  if (command !== "backfill") {
+    throw new CliError(`Unknown vocabulary command: ${command}`, 2);
+  }
+
+  const keepPath = parsed.values.get("--keep");
+  if (!keepPath) {
+    throw new CliError("vocabulary backfill requires --keep FILE", 2);
+  }
+
+  const dryRun = parsed.flags.has("--dry-run");
+  const confirmed = parsed.flags.has("--yes");
+  if (dryRun && confirmed) {
+    throw new CliError("--dry-run and --yes cannot be combined", 2);
+  }
+  if (!dryRun && !confirmed) {
+    throw new CliError("vocabulary backfill requires --dry-run or --yes", 2);
+  }
+
+  const keepNames = readKeepFile(keepPath);
+  const json = parsed.flags.has("--json");
+  const db = getDatabase();
+  try {
+    const repo = new VocabularyRepository(db);
+    const report = dryRun ? repo.planBackfill(keepNames) : repo.applyBackfill(keepNames);
+
+    if (json) {
+      printJson(io, { dry_run: dryRun, keep_file: keepPath, ...report });
+    } else {
+      io.stdout(dryRun ? "Vocabulary backfill dry run" : "Vocabulary backfill applied");
+      io.stdout(`Tags total: ${report.total}`);
+      io.stdout(`Active (kept): ${report.kept}`);
+      io.stdout(`Deprecated: ${report.deprecated}`);
+      io.stdout(`${dryRun ? "Would change" : "Changed"}: ${report.changed}`);
+      io.stdout(`Unchanged: ${report.unchanged}`);
+      if (report.missing.length > 0) {
+        io.stdout(`Keep names with no tag: ${report.missing.join(", ")}`);
+      }
+      if (dryRun) {
+        io.stdout("No rows were written. Re-run with --yes to apply.");
+      }
+    }
+    return 0;
+  } finally {
+    closeDatabase();
+  }
+}
+
 export async function runLittleImpCli(args: string[], options: CliIO = {}): Promise<number> {
   const io: CliRuntime = {
     env: options.env ?? process.env,
@@ -1203,6 +1282,9 @@ export async function runLittleImpCli(args: string[], options: CliIO = {}): Prom
     }
     if (command === "auth") {
       return await handleAuthCommand(rest, io);
+    }
+    if (command === "vocabulary") {
+      return await handleVocabularyCommand(rest, io);
     }
     throw new CliError(`Unknown command: ${command}`, 2);
   } catch (err) {

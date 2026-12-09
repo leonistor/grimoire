@@ -31,6 +31,7 @@ function makeTag(overrides: Partial<ApiTag> = {}): ApiTag {
     id: "tag-1",
     name: "typescript",
     description: null,
+    status: "active",
     created_at: "2026-05-31T12:00:00Z",
     bookmark_count: 22,
     ...overrides,

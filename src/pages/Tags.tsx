@@ -1,8 +1,8 @@
 import { FormEvent, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Hash, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { createTag, deleteTag, listTags, updateTag, type ApiTag } from "@/lib/api";
+import { ArrowLeft, Eye, EyeOff, Hash, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { createTag, deleteTag, listTags, updateTag, type ApiTag, type ApiTagStatus } from "@/lib/api";
 import { bookmarkKeys } from "@/hooks/use-bookmarks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,27 @@ const Tags = () => {
     onError: (error: Error) => {
       toast({
         title: "Tag could not be deleted",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: ApiTagStatus }) => {
+      const response = await updateTag(id, { status });
+      return response.data;
+    },
+    onSuccess: (response) => {
+      invalidateTagAffectedQueries();
+      toast({
+        title: response.status === "deprecated" ? "Tag deprecated" : "Tag reactivated",
+        description: `#${response.name}`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Tag status could not be changed",
         description: error.message,
         variant: "destructive",
       });
@@ -238,9 +259,21 @@ const Tags = () => {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Badge variant="secondary" className="h-6 px-2 font-mono text-xs">
+                    <Badge
+                      variant="secondary"
+                      className={`h-6 px-2 font-mono text-xs ${tag.status === "deprecated" ? "opacity-60" : ""}`}
+                    >
                       {tag.name}
                     </Badge>
+                    {tag.status === "deprecated" && (
+                      <Badge
+                        variant="outline"
+                        className="h-6 px-2 text-[10px] uppercase tracking-wide text-muted-foreground"
+                        title="Deprecated tags stay on bookmarks but are not chosen by enrichment."
+                      >
+                        deprecated
+                      </Badge>
+                    )}
                     <span className="text-xs text-muted-foreground">{bookmarkCountLabel(tag.bookmark_count)}</span>
                   </div>
                   {tag.description && (
@@ -255,6 +288,38 @@ const Tags = () => {
                       <Search className="h-3.5 w-3.5" />
                       View
                     </Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      if (isDemoMode) {
+                        setDemoPromptOpen(true);
+                        return;
+                      }
+                      statusMutation.mutate({
+                        id: tag.id,
+                        status: tag.status === "active" ? "deprecated" : "active",
+                      });
+                    }}
+                    aria-label={
+                      tag.status === "active"
+                        ? `Deprecate ${tag.name} tag`
+                        : `Reactivate ${tag.name} tag`
+                    }
+                    title={
+                      tag.status === "active"
+                        ? `Deprecate ${tag.name} tag`
+                        : `Reactivate ${tag.name} tag`
+                    }
+                    disabled={statusMutation.isPending}
+                  >
+                    {tag.status === "active" ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </Button>
                   <Button
                     variant="ghost"

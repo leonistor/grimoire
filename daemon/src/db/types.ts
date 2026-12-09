@@ -68,10 +68,13 @@ export interface BookmarkMediaRow {
   created_at: string;
 }
 
+export type TagStatus = "active" | "deprecated";
+
 export interface TagRow {
   id: string;
   name: string;
   description: string | null;
+  status: TagStatus;
   created_at: string;
 }
 

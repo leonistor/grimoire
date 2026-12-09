@@ -15,26 +15,34 @@ import { Database } from "bun:sqlite";
 import type { LlmConfig } from "./llm-client.js";
 import { ProviderLlmConfig, providerChatCompletion } from "./llm-provider.js";
 import { log } from "../logger.js";
-import { CategoryRow, TagRow } from "../db/types.js";
+import { CategoryRow } from "../db/types.js";
+import { VocabularyRepository } from "../db/vocabulary-repository.js";
 
 // ─── Prompt ───────────────────────────────────────────────────────────────────
+
+const PROMPT_VERSION = "enrichment-tags-v1";
 
 const SYSTEM_PROMPT = `You are a librarian that specialises in technical and developer-oriented content.
 Given the title and content of a saved webpage, return a JSON object with:
   "summary"    — 2-3 sentence plain-English summary focused on what the content is and why it matters
-  "tags"       — array of 3-7 lowercase single-word or hyphenated tags (e.g. "typescript", "web-dev")
+  "tags"       — array of 0-7 tags chosen ONLY from the active vocabulary in the user message
   "category"   — single category name from: ["Article", "Tutorial", "Documentation", "Tool", "Library", "Video", "Discussion", "News", "Other"]
   "confidence" — float 0.0-1.0 reflecting how confident you are in the tags and category
 
 Rules:
 - Respond ONLY with valid JSON — no markdown, no preamble.
-- tags must be lowercase and contain only letters, digits, and hyphens.
+- Every tag must be copied exactly from the active vocabulary list; never invent, translate or reformat a tag.
+- Return an empty tags array when no listed tag fits.
 - If content is empty or too short to classify, use category "Other" and confidence 0.1.`;
 
-function buildUserMessage(title: string, content: string): string {
+function buildUserMessage(title: string, content: string, activeVocabulary: string[]): string {
   // Truncate content to ~4000 chars to stay well within token limits for all models.
   const truncated = content.length > 4000 ? content.slice(0, 4000) + "\n…[truncated]" : content;
-  return `Title: ${title}\n\nContent:\n${truncated}`;
+  const vocabulary =
+    activeVocabulary.length > 0
+      ? activeVocabulary.join(", ")
+      : "(none — return an empty tags array)";
+  return `Active vocabulary (choose tags only from this list): ${vocabulary}\n\nTitle: ${title}\n\nContent:\n${truncated}`;
 }
 
 // ─── Response shape ───────────────────────────────────────────────────────────
@@ -127,18 +135,6 @@ function upsertCategory(db: Database, name: string): string {
   return row.id;
 }
 
-function upsertTag(db: Database, name: string): string {
-  // Single atomic statement: insert or no-op, then always return the row.
-  // Relies on the UNIQUE index on tags(name).
-  const row = db.query<TagRow, [string]>(
-    `INSERT INTO tags (name) VALUES (?)
-     ON CONFLICT(name) DO UPDATE SET name = name
-     RETURNING *`
-  ).get(name);
-  if (!row) throw new Error(`Failed to upsert tag: ${name}`);
-  return row.id;
-}
-
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 export interface EnrichInput {
@@ -170,11 +166,21 @@ export async function enrichBookmark(
 ): Promise<void> {
   const { bookmarkId, title, content } = input;
 
+  const vocabularyRepo = new VocabularyRepository(db);
+  const activeTags = vocabularyRepo.listActive();
+
   const rawResponse = await providerChatCompletion(
     config,
     [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: buildUserMessage(title, content) },
+      {
+        role: "user",
+        content: buildUserMessage(
+          title,
+          content,
+          activeTags.map((tag) => tag.name)
+        ),
+      },
     ],
     {
       jsonMode: true,
@@ -238,15 +244,22 @@ export async function enrichBookmark(
       db.run("UPDATE bookmarks SET category_id = ? WHERE id = ?", [categoryId, bookmarkId]);
     }
 
-    // Tags — merge with any existing tags (from import or manual)
+    // Tags — classify against the active vocabulary. Only names that are
+    // active at write time are attached; everything else is evidence-only.
     if (shouldWriteTags) {
-      for (const tagName of result.tags) {
-        const tagId = upsertTag(db, tagName);
-        db.run(
-          `INSERT OR IGNORE INTO bookmark_tags (bookmark_id, tag_id) VALUES (?, ?)`,
-          [bookmarkId, tagId]
-        );
+      const { selected, rejected } = vocabularyRepo.selectActive(result.tags);
+      for (const tag of selected) {
+        vocabularyRepo.attach(bookmarkId, tag.id);
       }
+      vocabularyRepo.insertRun({
+        bookmarkId,
+        model: config.model,
+        promptVersion: PROMPT_VERSION,
+        candidates: activeTags.map((tag) => tag.name),
+        selected: selected.map((tag) => tag.name),
+        rejected,
+        confidence: result.confidence,
+      });
     }
 
     // Advance status
