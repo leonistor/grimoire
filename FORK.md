@@ -113,6 +113,22 @@ Change `docker-publish.yml` for the fork:
 Smoke the released image before handing it over: `/health` 200, `/` login 200, `/bookmarks` 401,
 cookie 200 after enrolment, bearer 200, revoked bearer 401. Record the digest.
 
+Released 2026-12-09 as tag `v1.5.0-lex.1` (branch `release/v1.5.0-lex.1`, run
+[48324703303](https://github.com/leonistor/grimoire/actions/runs/48324703303)). Built from
+`feat/access` and `feat/vocabulary` on upstream `v1.5.0`, carrying forward the fork's GHCR publish,
+GitHub Release and Debian hardening commits. Image `ghcr.io/leonistor/grimoire:1.5.0-lex.1`,
+anonymously pullable, multi-arch index digest:
+
+```text
+sha256:66f12a9a715b816580195c239edcdf8298af3edc933ff3e461cb4c6a25253816
+```
+
+Smoke on the published digest passed: `/health` 200 with version `1.5.0`, `/` and `/login` 200
+`text/html` with a browser `Accept` header, `/bookmarks` 401, the fleet hostname
+`bookmarks.parsedw.ink` accepted with `CORS_ORIGINS` set, and an untrusted `Host` rejected with 403.
+The mocked Playwright suite still fails on the fork's login gate (reproduced on `v1.4.0-lex.2`, so
+pre-existing); the real-daemon suite passes.
+
 ## 5. Fleet handoff (repository `~/work/servers`)
 
 The change `grimoire-access` owns everything on the target; do not add a route, deployment or stack
