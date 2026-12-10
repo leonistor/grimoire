@@ -52,7 +52,10 @@ When a merge conflicts, the fork side is the one to keep:
 - `package.json` — the npm 12 `allowScripts` pins for `esbuild` and `@swc/core`.
 - `openspec/`, `FORK.md`, `CATCHUP.md`, `.github/workflows/upstream-sync.yml`.
 - The access and vocabulary implementations, their migrations and their OpenSpec
-  records.
+  records. Migration numbers `0023` and `0024` are shipped: when upstream adds
+  migrations, renumber **upstream's** new files above the fork's highest number
+  and update each file's header comment and `INSERT OR IGNORE` version. Never
+  renumber the fork's files — their `ALTER TABLE` statements are not re-runnable.
 - Generated API docs are regenerated, never hand-merged: run `npm run docs:api`.
 
 ## Steps
@@ -135,3 +138,4 @@ image hardening are their own change; this guide only keeps the source current.
 | Date | Upstream base | Fork baseline | Notes |
 | --- | --- | --- | --- |
 | 2026-12-07 | `v1.4.0` / `cd375db` | `65fb613` | Fork baseline: quality-gate unblock, then fork docs and OpenSpec context (`4098d87`). Access and vocabulary branch from it. |
+| 2026-12-10 | `v1.6.0` / `06529bb` | `3a59fa9` | Code-only catch-up on `verify/v1.6.0-lex`: upstream migrations renumbered `0025`–`0028`; token restore keeps `scope`; auth gate composed with app lock. `npm run check` exit 0 (1071 daemon tests across 99 files), `openspec validate --all --strict` 2/2. No fork tag, image or fleet change. |

@@ -156,5 +156,8 @@ never enable the upstream push URL.
 - One branch per stream from `chore/baseline`; never commit to `main`; commit prefixes (`feat:`,
   `fix:`, `docs:`).
 - `npm run check` before any handoff; focused tests before a commit.
+- Next feature cycle (decided 2026-12-10): stay on this fork, UI-first — tag/category handling,
+  edit/inspect, bulk edits and AI. Keep the daemon thin and vocabulary-aligned, and budget for each
+  upstream catch-up. A new frontend and a separate app were compared and set aside for now.
 - No secrets, no release publishing and no task moves unless the owner asks.
 - This file is the working plan and stays at the repository root until the owner moves it.
