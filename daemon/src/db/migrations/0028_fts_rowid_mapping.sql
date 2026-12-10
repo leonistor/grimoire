@@ -1,4 +1,4 @@
--- Migration 0026: locate bookmarks_fts rows by rowid through a stable mapping.
+-- Migration 0028: locate bookmarks_fts rows by rowid through a stable mapping.
 -- bookmarks_fts.bookmark_id is UNINDEXED, so every sync trigger that filtered
 -- on it (tag attach/detach, content insert/update/delete, title rename,
 -- bookmark delete) scanned the whole FTS table. Deleting a tag attached to
@@ -17,7 +17,7 @@
 -- The FTS table definition (columns, bm25 column order, tokenizer) is
 -- unchanged. Existing FTS rows are kept as they are, so indexed text and
 -- search results stay the same. This includes the summary/description text
--- that earlier triggers and pipeline rebuilds wrote (0018/0019/0024 semantics).
+-- that earlier triggers and pipeline rebuilds wrote (0018/0019/0026 semantics).
 -- Rows for bookmarks that no longer exist are removed. A bookmark with
 -- several FTS rows has all of them removed (no copy can be trusted to be the
 -- current one), and like a bookmark without any FTS row it gets one row built
@@ -135,7 +135,7 @@ BEGIN
   );
 END;
 
--- As in 0024, only a real change touches the FTS row: a title change, or a
+-- As in 0026, only a real change touches the FTS row: a title change, or a
 -- url change while the title is NULL (the indexed title is then the url).
 -- Untitled bookmarks are indexed under their url, like the pipeline
 -- (existingTitle ?? url) and the backfill above.
@@ -232,4 +232,4 @@ BEGIN
   WHERE rowid = (SELECT fts_rowid FROM bookmark_fts_rowid WHERE bookmark_id = OLD.bookmark_id);
 END;
 
-INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0026');
+INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0028');

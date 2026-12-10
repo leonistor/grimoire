@@ -1,4 +1,4 @@
--- Migration 0025: let an UPDATE that sets bookmarks.updated_at itself keep it.
+-- Migration 0027: let an UPDATE that sets bookmarks.updated_at itself keep it.
 -- The 0001 trigger overwrote updated_at with "now" after every UPDATE, so a
 -- statement could never carry a timestamp through (for example a v0.5
 -- migration's original updated_at surviving the ingest pipeline). Only touch
@@ -16,4 +16,4 @@ BEGIN
   WHERE id = NEW.id;
 END;
 
-INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0025');
+INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0027');

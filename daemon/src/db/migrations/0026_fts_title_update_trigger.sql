@@ -1,4 +1,4 @@
--- Migration 0024: only sync bookmarks_fts when a bookmark's title changes.
+-- Migration 0026: only sync bookmarks_fts when a bookmark's title changes.
 -- bookmarks_fts.bookmark_id is UNINDEXED, so every trigger UPDATE is a full
 -- scan of the FTS table. Since 0018 this trigger only writes the title, yet it
 -- fired on every bookmarks UPDATE (pin, open, read state, pipeline status) and
@@ -15,4 +15,4 @@ BEGIN
   WHERE bookmark_id = OLD.id;
 END;
 
-INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0024');
+INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0026');
