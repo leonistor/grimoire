@@ -227,6 +227,7 @@ beforeEach(() => {
       id: `tag-${index}`,
       name,
       description: null,
+      status: "active",
       created_at: "2024-01-01T00:00:00Z",
       bookmark_count: 1,
     }))
@@ -1294,7 +1295,7 @@ describe("useBookmarks — review regressions", () => {
   });
 
   it("refetches the tag list once before dropping a tag the cached list does not know yet", async () => {
-    const tag = (name: string) => ({ id: `tag-${name}`, name, description: null, created_at: "2024-01-01T00:00:00Z", bookmark_count: 1 });
+    const tag = (name: string) => ({ id: `tag-${name}`, name, description: null, status: "active" as const, created_at: "2024-01-01T00:00:00Z", bookmark_count: 1 });
     // The first (cached) list predates the tag; the fresh list has it.
     let tagListCalls = 0;
     mockedListTags.mockImplementation(async () => {
