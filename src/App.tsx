@@ -11,6 +11,8 @@ import Login from "./pages/Login";
 import { RequireAuth } from "./components/RequireAuth";
 import { demoRouterBasename, isDemoMode } from "@/demo/enabled";
 import { DemoModeBanner } from "@/components/DemoModeBanner";
+import { AppLockProvider } from "@/hooks/use-app-lock";
+import { RouteChunkBoundary } from "@/components/RouteChunkBoundary";
 
 // Index is the core route and stays in the initial bundle; every other route is
 // split into its own chunk and fetched on first navigation.
@@ -44,28 +46,32 @@ const App = () => (
         <BrowserRouter basename={demoRouterBasename}>
           {isDemoMode && <DemoModeBanner />}
           <ErrorBoundary>
-            <Suspense fallback={<RouteFallback />}>
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route element={<RequireAuth />}>
-                  <Route path="/" element={<Index />} />
-                  <Route path="/add" element={<Index />} />
-                  <Route path="/domains" element={<Domains />} />
-                  <Route path="/timeline" element={<Timeline />} />
-                  <Route path="/review-queue" element={<ReviewQueue />} />
-                  <Route path="/later" element={<Revisit />} />
-                  <Route path="/archive" element={<Archive />} />
-                  <Route path="/trash" element={<Trash />} />
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/categories/:id" element={<CategoryDetail />} />
-                  <Route path="/tags" element={<Tags />} />
-                  <Route path="/tags/:tag" element={<TagDetail />} />
-                  <Route path="/share" element={<Share />} />
-                  {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                  <Route path="*" element={<NotFound />} />
-                </Route>
-              </Routes>
-            </Suspense>
+            <AppLockProvider>
+              <RouteChunkBoundary>
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
+                    <Route element={<RequireAuth />}>
+                      <Route path="/" element={<Index />} />
+                      <Route path="/add" element={<Index />} />
+                      <Route path="/domains" element={<Domains />} />
+                      <Route path="/timeline" element={<Timeline />} />
+                      <Route path="/review-queue" element={<ReviewQueue />} />
+                      <Route path="/later" element={<Revisit />} />
+                      <Route path="/archive" element={<Archive />} />
+                      <Route path="/trash" element={<Trash />} />
+                      <Route path="/settings" element={<Settings />} />
+                      <Route path="/categories/:id" element={<CategoryDetail />} />
+                      <Route path="/tags" element={<Tags />} />
+                      <Route path="/tags/:tag" element={<TagDetail />} />
+                      <Route path="/share" element={<Share />} />
+                      {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                      <Route path="*" element={<NotFound />} />
+                    </Route>
+                  </Routes>
+                </Suspense>
+              </RouteChunkBoundary>
+            </AppLockProvider>
           </ErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
