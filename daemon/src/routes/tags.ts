@@ -2,6 +2,7 @@ import { Hono, Context } from "hono";
 import { Database } from "bun:sqlite";
 import { TagRepository } from "../db/tag-repository.js";
 import { BookmarkRepository } from "../db/bookmark-repository.js";
+import type { TagStatus } from "../db/types.js";
 
 interface TagsDeps {
   db: Database;
@@ -76,6 +77,10 @@ export function createTagsRoute(deps: TagsDeps): Hono {
       return problem(c, 400, "Bad Request", "Request body must be valid JSON");
     }
 
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return problem(c, 422, "Unprocessable Entity", "Request body must be a JSON object");
+    }
+
     const b = body as Record<string, unknown>;
 
     if (typeof b.name !== "string" || !b.name.trim()) {
@@ -126,11 +131,26 @@ export function createTagsRoute(deps: TagsDeps): Hono {
 
     const b = body as Record<string, unknown>;
     const hasName = b.name !== undefined;
+    const hasStatus = b.status !== undefined;
     const description = parseDescription(b);
     if ("error" in description) return problem(c, 422, "Unprocessable Entity", description.error);
 
-    if (!hasName && description.value === undefined) {
-      return problem(c, 422, "Unprocessable Entity", "`name` or `description` is required");
+    if (hasStatus && b.status !== "active" && b.status !== "deprecated") {
+      return problem(
+        c,
+        422,
+        "Unprocessable Entity",
+        "`status` must be \"active\" or \"deprecated\""
+      );
+    }
+
+    if (!hasName && description.value === undefined && !hasStatus) {
+      return problem(
+        c,
+        422,
+        "Unprocessable Entity",
+        "`name`, `description` or `status` is required"
+      );
     }
 
     let name: string | undefined;
@@ -159,9 +179,10 @@ export function createTagsRoute(deps: TagsDeps): Hono {
       }
     }
 
-    const patch: { name?: string; description?: string | null } = {};
+    const patch: { name?: string; description?: string | null; status?: TagStatus } = {};
     if (name !== undefined && name !== currentTag.name) patch.name = name;
     if (description.value !== undefined) patch.description = description.value;
+    if (hasStatus) patch.status = b.status as TagStatus;
 
     try {
       const updated = tagRepo.update(tagId, patch);
@@ -194,6 +215,10 @@ export function createTagsRoute(deps: TagsDeps): Hono {
       body = await c.req.json();
     } catch {
       return problem(c, 400, "Bad Request", "Request body must be valid JSON");
+    }
+
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return problem(c, 422, "Unprocessable Entity", "Request body must be a JSON object");
     }
 
     const b = body as Record<string, unknown>;

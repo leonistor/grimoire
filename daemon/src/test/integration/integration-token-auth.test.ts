@@ -1,8 +1,11 @@
+import { BookmarkRepository } from "../../db/bookmark-repository.js";
+import { CategoryRepository } from "../../db/category-repository.js";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { createApp } from "../../server.js";
 import { JobQueue } from "../../queue.js";
 import { makeTestDb } from "../helpers/db.js";
+import { sessionCookie } from "../helpers/auth.js";
 
 type IntegrationTokenRecord = {
   id: string;
@@ -62,6 +65,7 @@ describe("integration token authentication", () => {
       headers: {
         "Content-Type": "application/json",
         Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
       },
       body: JSON.stringify({ name }),
     });
@@ -70,6 +74,32 @@ describe("integration token authentication", () => {
     const json = (await res.json()) as IntegrationTokenCreateResponse;
     return json.data;
   }
+
+  it("filters MCP list_bookmarks by category ID", async () => {
+    const category = new CategoryRepository(db).create("Engineering", null);
+    const bookmark = new BookmarkRepository(db).create("https://example.com/filed", "Filed bookmark");
+    db.run("UPDATE bookmarks SET category_id = ? WHERE id = ?", [category.id, bookmark.id]);
+    const token = await createToken();
+
+    const res = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        ...bearer(token.token),
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_bookmarks", arguments: { category_id: category.id } },
+      }),
+    });
+
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(text).toContain("Filed bookmark");
+  });
 
   async function callMcp(headers: HeadersInit = {}): Promise<Response> {
     return await app.request("/mcp", {
@@ -92,7 +122,9 @@ describe("integration token authentication", () => {
     expect(created.record.last_used_at).toBeNull();
     expect(created.record.revoked_at).toBeNull();
 
-    const listRes = await app.request("/integration-tokens");
+    const listRes = await app.request("/integration-tokens", {
+      headers: { Cookie: sessionCookie(db) },
+    });
     expect(listRes.status).toBe(200);
     const list = (await listRes.json()) as IntegrationTokenListResponse;
     expect(list.data).toEqual([created.record]);
@@ -106,6 +138,7 @@ describe("integration token authentication", () => {
         "Content-Type": "text/plain",
         "Content-Length": "14",
         Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
       },
       body: '{"name":"MCP"}',
     });
@@ -125,7 +158,9 @@ describe("integration token authentication", () => {
     const valid = await callMcp(bearer(token));
     expect(valid.status).not.toBe(401);
 
-    const listRes = await app.request("/integration-tokens");
+    const listRes = await app.request("/integration-tokens", {
+      headers: { Cookie: sessionCookie(db) },
+    });
     const list = (await listRes.json()) as IntegrationTokenListResponse;
     const used = list.data.find((item) => item.id === record.id);
     expect(used?.last_used_at).toEqual(expect.any(String));
@@ -136,7 +171,10 @@ describe("integration token authentication", () => {
 
     const rotateRes = await app.request(`/integration-tokens/${created.record.id}/rotate`, {
       method: "POST",
-      headers: { Origin: "http://127.0.0.1:3210" },
+      headers: {
+        Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
+      },
     });
     expect(rotateRes.status).toBe(200);
     const rotated = (await rotateRes.json()) as IntegrationTokenCreateResponse;
@@ -151,7 +189,10 @@ describe("integration token authentication", () => {
 
     const revokeRes = await app.request(`/integration-tokens/${created.record.id}`, {
       method: "DELETE",
-      headers: { Origin: "http://127.0.0.1:3210" },
+      headers: {
+        Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
+      },
     });
     expect(revokeRes.status).toBe(204);
 

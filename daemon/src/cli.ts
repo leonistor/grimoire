@@ -29,6 +29,14 @@ import {
   type InstallerRunner,
 } from "./update/upgrade.js";
 import { localHealthUrl, restartCommandForPlatform } from "./restore-recovery.js";
+import { Config } from "./config.js";
+import { closeDatabase, getDatabase } from "./db/database.js";
+import { AuthRepository } from "./db/auth-repository.js";
+import {
+  clearEnrollmentTokenFile,
+  writeEnrollmentTokenFile,
+} from "./auth/enrollment.js";
+import { VocabularyRepository } from "./db/vocabulary-repository.js";
 
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:3210";
 
@@ -63,6 +71,10 @@ type BackupEntry = {
   bookmark_count: number;
   created_at: string;
   source: "local" | "remote";
+  // Absent on daemons older than device-scoped backups.
+  device_id?: string | null;
+  device_name?: string | null;
+  is_this_device?: boolean;
 };
 
 type DiagnosticsResponse = {
@@ -279,9 +291,26 @@ function printBackupList(io: Required<Pick<CliIO, "stdout">>, entries: BackupEnt
     io.stdout("No backups found.");
     return;
   }
-  for (const entry of entries) {
-    io.stdout(`${entry.created_at}  ${entry.source.padEnd(6)}  ${entry.name}  ${entry.path}`);
-  }
+  const devices = entries.map(backupDeviceLabel);
+  const width = Math.max(...devices.map((label) => label.length));
+  entries.forEach((entry, index) => {
+    io.stdout(
+      `${entry.created_at}  ${entry.source.padEnd(6)}  ${devices[index].padEnd(width)}  ${entry.name}  ${entry.path}`
+    );
+  });
+}
+
+/** "This device", the device label recorded in the snapshot, or "-" when unknown. */
+function backupDeviceLabel(entry: BackupEntry): string {
+  if (entry.is_this_device) return "This device";
+  // Labels are user-editable; keep one entry per line.
+  const name = Array.from(entry.device_name ?? "", (char) => {
+    const code = char.charCodeAt(0);
+    return code < 0x20 || code === 0x7f ? " " : char;
+  })
+    .join("")
+    .trim();
+  return name ? name : "-";
 }
 
 function printDiagnostics(io: Required<Pick<CliIO, "stdout">>, diagnostics: DiagnosticsResponse["data"]): void {
@@ -391,6 +420,11 @@ function usage(): string {
     "  grimoire backup verify --file <snapshot-directory> [--json]",
     "  grimoire backup verify --encrypted --file FILE [--json] [--password-file FILE]",
     "  grimoire diagnostics [--json] [--daemon-url URL]",
+    "  grimoire auth status [--json]",
+    "  grimoire auth reset --yes [--json]",
+    "",
+    "Vocabulary commands:",
+    "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]",
     "",
     "Migration commands (experimental; v0.5 SQLite only):",
     "  grimoire migrate inspect --data-dir <v0.5-data-dir> [--json] [--daemon-url URL]",
@@ -469,7 +503,9 @@ function printMigrateApply(
     tagsReused: number;
     bookmarksCreated: number;
     bookmarksMerged: number;
+    bookmarksRestored?: number;
     bookmarksSkipped: number;
+    bookmarksSkippedInTrash?: number;
     bookmarksFailed: number;
     mediaImported: number;
     mediaSkipped: number;
@@ -484,20 +520,42 @@ function printMigrateApply(
   io.stdout(
     `Bookmarks: created ${data.bookmarksCreated}, merged ${data.bookmarksMerged}, skipped ${data.bookmarksSkipped}, failed ${data.bookmarksFailed}`
   );
+  if (data.bookmarksRestored) {
+    io.stdout(`  ${data.bookmarksRestored} of the merged bookmarks ${data.dryRun ? "would be" : "were"} restored from Trash (--merge).`);
+  }
+  if (data.bookmarksSkippedInTrash) {
+    io.stdout(
+      `  ${data.bookmarksSkippedInTrash} of the skipped bookmarks are in Trash and ${data.dryRun ? "would be" : "were"} left there. Re-run with --merge to restore them.`
+    );
+  }
   io.stdout(
     `Categories: created ${data.categoriesCreated}, reused ${data.categoriesReused}`
   );
   io.stdout(`Tags: created ${data.tagsCreated}, reused ${data.tagsReused}`);
   io.stdout(`Media: imported ${data.mediaImported}, skipped ${data.mediaSkipped}`);
   if (data.warnings.length > 0) {
+    // Failures and dropped bookmarks are always shown in full and first; routine
+    // notices are truncated so they cannot push the actionable reasons out of view.
+    const critical = data.warnings.filter(isCriticalMigrateWarning);
+    const routine = data.warnings.filter((warning) => !isCriticalMigrateWarning(warning));
     io.stdout(`Warnings (${data.warnings.length}):`);
-    for (const warning of data.warnings.slice(0, 20)) {
+    for (const warning of critical) {
       io.stdout(`- ${warning}`);
     }
-    if (data.warnings.length > 20) {
-      io.stdout(`- …and ${data.warnings.length - 20} more`);
+    const routineLimit = Math.max(0, MIGRATE_WARNING_LIMIT - critical.length);
+    for (const warning of routine.slice(0, routineLimit)) {
+      io.stdout(`- ${warning}`);
+    }
+    if (routine.length > routineLimit) {
+      io.stdout(`- …and ${routine.length - routineLimit} more`);
     }
   }
+}
+
+const MIGRATE_WARNING_LIMIT = 20;
+
+function isCriticalMigrateWarning(warning: string): boolean {
+  return warning.startsWith("Failed ") || warning.startsWith("Skipped bookmark ");
 }
 
 async function handleMigrateCommand(args: string[], io: CliRuntime): Promise<number> {
@@ -713,6 +771,7 @@ async function handleUpdateInstallCommand(
           archivePath: archive,
           checksumPath: checksum!,
           signaturePath: signature,
+          keyPath: undefined,
         }
       : await resolveDownloadedUpgradeArtifact(parsed, io, workDir, { requireSignature: !allowUnsigned });
 
@@ -720,6 +779,7 @@ async function handleUpdateInstallCommand(
       archivePath: artifact.archivePath,
       checksumPath: artifact.checksumPath,
       signaturePath: artifact.signaturePath,
+      keyPath: artifact.keyPath,
       signatureRunner: io.spawnSync,
       env: installEnv,
       workDir,
@@ -769,6 +829,7 @@ async function resolveDownloadedUpgradeArtifact(
   archivePath: string;
   checksumPath: string;
   signaturePath?: string;
+  keyPath?: string;
 }> {
   const requestedVersion = parsed.values.get("--version");
   let version = requestedVersion;
@@ -877,6 +938,7 @@ async function handleBackupCommand(args: string[], io: CliRuntime): Promise<numb
       bookmark_count: number;
       created_at: string;
       remote_url?: string;
+      remote_error?: string;
     }>(io, `${daemonUrl}/backup`, encrypt
       ? {
           method: "POST",
@@ -903,6 +965,13 @@ async function handleBackupCommand(args: string[], io: CliRuntime): Promise<numb
 
     if (json) printJson(io, result);
     else printCreateResult(io, result);
+    if (result.remote_error) {
+      // The local backup exists, but the configured offsite copy is missing.
+      // The message comes from the remote store; keep it to one line of plain text.
+      const remoteError = String(result.remote_error).replace(/[\r\n]+/g, " ").replace(/\p{Cc}/gu, "");
+      io.stderr(`Warning: backup saved locally, but the S3 upload failed: ${remoteError}`);
+      return 1;
+    }
     return 0;
   }
 
@@ -1053,6 +1122,100 @@ async function handleBackupCommand(args: string[], io: CliRuntime): Promise<numb
   throw new CliError(`Unknown backup command: ${command}`, 2);
 }
 
+async function handleAuthCommand(args: string[], io: CliRuntime): Promise<number> {
+  const parsed = parseArgs(args, {
+    booleanFlags: ["--json", "--yes"],
+    valueFlags: [],
+  });
+  const [command, ...extra] = parsed.positionals;
+  if (extra.length > 0) {
+    throw new CliError(`Unexpected argument for auth: ${extra[0]}`, 2);
+  }
+  if (!command || command === "--help" || command === "-h") {
+    io.stdout(
+      [
+        "Usage:",
+        "  grimoire auth status [--json]",
+        "  grimoire auth reset --yes [--json]",
+      ].join("\n")
+    );
+    return command ? 0 : 2;
+  }
+
+  const json = parsed.flags.has("--json");
+  const db = getDatabase();
+  try {
+    const repo = new AuthRepository(db);
+
+    if (command === "status") {
+      const data = {
+        auth_required: Config.AUTH_REQUIRED,
+        public_origin: Config.PUBLIC_ORIGIN,
+        passkey_configured: repo.hasPasskey(),
+        enrollment_required: Config.AUTH_REQUIRED && !repo.hasPasskey(),
+        enrollment_token_configured: repo.hasEnrollmentToken(),
+        enrollment_token_file: Config.AUTH_ENROLLMENT_TOKEN_FILE,
+      };
+      if (json) {
+        printJson(io, data);
+      } else {
+        io.stdout(`Authentication required: ${data.auth_required ? "yes" : "no"}`);
+        io.stdout(`Public origin: ${data.public_origin}`);
+        io.stdout(`Passkey configured: ${data.passkey_configured ? "yes" : "no"}`);
+        io.stdout(`Enrolment token configured: ${data.enrollment_token_configured ? "yes" : "no"}`);
+        io.stdout(`Enrolment token file: ${data.enrollment_token_file}`);
+      }
+      return 0;
+    }
+
+    if (command === "reset") {
+      if (!parsed.flags.has("--yes")) {
+        throw new CliError("auth reset requires --yes", 2);
+      }
+
+      const removed = repo.deleteAllPasskeys();
+      repo.clearEnrollmentToken();
+      repo.clearSessionSecret();
+      clearEnrollmentTokenFile();
+
+      let tokenSource: "environment" | "file";
+      if (Config.AUTH_ENROLLMENT_TOKEN) {
+        repo.setEnrollmentToken(Config.AUTH_ENROLLMENT_TOKEN);
+        tokenSource = "environment";
+      } else {
+        const token = repo.createEnrollmentToken();
+        writeEnrollmentTokenFile(token);
+        tokenSource = "file";
+      }
+
+      const result = {
+        reset: true,
+        passkeys_removed: removed,
+        enrollment_token_source: tokenSource,
+        enrollment_token_file:
+          tokenSource === "file" ? Config.AUTH_ENROLLMENT_TOKEN_FILE : null,
+        restart_required: true,
+      };
+      if (json) {
+        printJson(io, result);
+      } else {
+        io.stdout(`Passkeys removed: ${removed}`);
+        io.stdout(
+          tokenSource === "file"
+            ? `New enrolment token written to ${Config.AUTH_ENROLLMENT_TOKEN_FILE}.`
+            : "New enrolment token is supplied by AUTH_ENROLLMENT_TOKEN."
+        );
+        io.stdout("Restart the daemon before enrolling the replacement passkey.");
+      }
+      return 0;
+    }
+
+    throw new CliError(`Unknown auth command: ${command}`, 2);
+  } finally {
+    closeDatabase();
+  }
+}
+
 async function handleDiagnosticsCommand(args: string[], io: CliRuntime): Promise<number> {
   const parsed = parseArgs(args, {
     booleanFlags: ["--json"],
@@ -1066,6 +1229,81 @@ async function handleDiagnosticsCommand(args: string[], io: CliRuntime): Promise
   if (json) printJson(io, result);
   else printDiagnostics(io, result.data);
   return 0;
+}
+
+function readKeepFile(path: string): string[] {
+  let content: string;
+  try {
+    content = readFileSync(path, "utf-8");
+  } catch {
+    throw new CliError(`Cannot read keep file: ${path}`, 1);
+  }
+  return content
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, "").trim())
+    .filter((line) => line.length > 0);
+}
+
+async function handleVocabularyCommand(args: string[], io: CliRuntime): Promise<number> {
+  const parsed = parseArgs(args, {
+    booleanFlags: ["--json", "--dry-run", "--yes"],
+    valueFlags: ["--keep"],
+  });
+  const [command, ...extra] = parsed.positionals;
+  if (extra.length > 0) {
+    throw new CliError(`Unexpected argument for vocabulary: ${extra[0]}`, 2);
+  }
+  if (!command || command === "--help" || command === "-h") {
+    io.stdout(
+      ["Usage:", "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]"].join("\n")
+    );
+    return command ? 0 : 2;
+  }
+  if (command !== "backfill") {
+    throw new CliError(`Unknown vocabulary command: ${command}`, 2);
+  }
+
+  const keepPath = parsed.values.get("--keep");
+  if (!keepPath) {
+    throw new CliError("vocabulary backfill requires --keep FILE", 2);
+  }
+
+  const dryRun = parsed.flags.has("--dry-run");
+  const confirmed = parsed.flags.has("--yes");
+  if (dryRun && confirmed) {
+    throw new CliError("--dry-run and --yes cannot be combined", 2);
+  }
+  if (!dryRun && !confirmed) {
+    throw new CliError("vocabulary backfill requires --dry-run or --yes", 2);
+  }
+
+  const keepNames = readKeepFile(keepPath);
+  const json = parsed.flags.has("--json");
+  const db = getDatabase();
+  try {
+    const repo = new VocabularyRepository(db);
+    const report = dryRun ? repo.planBackfill(keepNames) : repo.applyBackfill(keepNames);
+
+    if (json) {
+      printJson(io, { dry_run: dryRun, keep_file: keepPath, ...report });
+    } else {
+      io.stdout(dryRun ? "Vocabulary backfill dry run" : "Vocabulary backfill applied");
+      io.stdout(`Tags total: ${report.total}`);
+      io.stdout(`Active (kept): ${report.kept}`);
+      io.stdout(`Deprecated: ${report.deprecated}`);
+      io.stdout(`${dryRun ? "Would change" : "Changed"}: ${report.changed}`);
+      io.stdout(`Unchanged: ${report.unchanged}`);
+      if (report.missing.length > 0) {
+        io.stdout(`Keep names with no tag: ${report.missing.join(", ")}`);
+      }
+      if (dryRun) {
+        io.stdout("No rows were written. Re-run with --yes to apply.");
+      }
+    }
+    return 0;
+  } finally {
+    closeDatabase();
+  }
 }
 
 export async function runLittleImpCli(args: string[], options: CliIO = {}): Promise<number> {
@@ -1094,6 +1332,12 @@ export async function runLittleImpCli(args: string[], options: CliIO = {}): Prom
     }
     if (command === "diagnostics") {
       return await handleDiagnosticsCommand(rest, io);
+    }
+    if (command === "auth") {
+      return await handleAuthCommand(rest, io);
+    }
+    if (command === "vocabulary") {
+      return await handleVocabularyCommand(rest, io);
     }
     throw new CliError(`Unknown command: ${command}`, 2);
   } catch (err) {

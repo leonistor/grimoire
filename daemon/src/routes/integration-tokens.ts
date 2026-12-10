@@ -1,9 +1,13 @@
 import { Hono, Context } from "hono";
 import { Database } from "bun:sqlite";
 import { IntegrationTokenRepository } from "../db/integration-token-repository.js";
+import { requireSession } from "../auth/middleware.js";
+import type { SessionService } from "../auth/session.js";
 
 interface IntegrationTokenDeps {
   db: Database;
+  sessions: SessionService;
+  authRequired: boolean;
 }
 
 const DEFAULT_TOKEN_NAME = "Local integration";
@@ -64,6 +68,14 @@ async function readOptionalJsonObject(c: Context): Promise<Record<string, unknow
   return body;
 }
 
+function parseTokenScope(body: Record<string, unknown>): { scope: "full" | "capture" } | { error: string } {
+  if (!("scope" in body) || body.scope === undefined) return { scope: "full" };
+  if (body.scope !== "full" && body.scope !== "capture") {
+    return { error: "`scope` must be `full` or `capture`" };
+  }
+  return { scope: body.scope };
+}
+
 function parseTokenName(body: Record<string, unknown>): { name: string } | { error: string } {
   if (!("name" in body)) return { name: DEFAULT_TOKEN_NAME };
   if (typeof body.name !== "string") {
@@ -85,6 +97,10 @@ export function createIntegrationTokensRoute(deps: IntegrationTokenDeps): Hono {
   const router = new Hono();
   const repo = new IntegrationTokenRepository(deps.db);
 
+  // Browsers manage tokens with a session; a bearer token cannot mint more.
+  router.use("/integration-tokens", requireSession(deps.sessions, deps.authRequired));
+  router.use("/integration-tokens/*", requireSession(deps.sessions, deps.authRequired));
+
   router.get("/integration-tokens", (c) => {
     return ok(c, repo.list());
   });
@@ -98,7 +114,12 @@ export function createIntegrationTokensRoute(deps: IntegrationTokenDeps): Hono {
       return problem(c, 422, "Unprocessable Entity", parsed.error);
     }
 
-    return ok(c, repo.create(parsed.name), 201);
+    const parsedScope = parseTokenScope(body);
+    if ("error" in parsedScope) {
+      return problem(c, 422, "Unprocessable Entity", parsedScope.error);
+    }
+
+    return ok(c, repo.create(parsed.name, parsedScope.scope), 201);
   });
 
   router.post("/integration-tokens/:id/rotate", (c) => {

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { TagRow } from "./types.js";
+import { TagRow, TagStatus } from "./types.js";
 
 // ─── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -71,8 +71,11 @@ export class TagRepository {
     })();
   }
 
-  /** Update a tag's name and/or description. Omitted fields are left unchanged. */
-  update(id: string, patch: { name?: string; description?: string | null }): TagRow | null {
+  /** Update a tag's name, description and/or status. Omitted fields are left unchanged. */
+  update(
+    id: string,
+    patch: { name?: string; description?: string | null; status?: TagStatus }
+  ): TagRow | null {
     return this.db.transaction(() => {
       const sets: string[] = [];
       const params: (string | null)[] = [];
@@ -83,6 +86,10 @@ export class TagRepository {
       if (patch.description !== undefined) {
         sets.push("description = ?");
         params.push(patch.description);
+      }
+      if (patch.status !== undefined) {
+        sets.push("status = ?");
+        params.push(patch.status);
       }
       if (sets.length === 0) return this.findById(id);
       const row =
@@ -130,8 +137,11 @@ export class TagRepository {
          JOIN bookmark_tags bt ON bt.tag_id = t.id
          WHERE bt.bookmark_id = bookmarks_fts.bookmark_id
        )
-       WHERE bookmark_id IN (
-         SELECT bookmark_id FROM bookmark_tags WHERE tag_id = ?
+       WHERE rowid IN (
+         SELECT m.fts_rowid
+         FROM bookmark_tags bt
+         JOIN bookmark_fts_rowid m ON m.bookmark_id = bt.bookmark_id
+         WHERE bt.tag_id = ?
        )`,
       [tagId]
     );

@@ -15,6 +15,9 @@
       "name": "System"
     },
     {
+      "name": "Authentication"
+    },
+    {
       "name": "Updates"
     },
     {
@@ -87,6 +90,289 @@
           }
         },
         "x-grimoire-source-method": "GET"
+      }
+    },
+    "/auth/status": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Return public authentication and passkey configuration state.",
+        "operationId": "getAuthStatus",
+        "responses": {
+          "200": {
+            "description": "Authentication status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "GET"
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Clear the owner session cookie.",
+        "operationId": "postAuthLogout",
+        "responses": {
+          "200": {
+            "description": "Logout result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthLogoutResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/registration/options": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Generate first-time passkey registration options.",
+        "description": "Requires the active one-time enrolment token. Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected once a passkey exists.",
+        "operationId": "postAuthWebauthnRegistrationOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationOptionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid enrolment token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A passkey is already configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/registration/verify": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify a passkey registration response and start a session.",
+        "description": "Requires the registration ceremony cookie. On success the credential is stored, the enrolment token is cleared and the owner session cookie is issued.",
+        "operationId": "postAuthWebauthnRegistrationVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnVerifyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing ceremony or failed verification",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A passkey is already configured or the credential exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/authentication/options": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Generate passkey authentication options.",
+        "description": "Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected when no passkey is configured.",
+        "operationId": "postAuthWebauthnAuthenticationOptions",
+        "responses": {
+          "200": {
+            "description": "Authentication options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnOptionsResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No passkey is configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/auth/webauthn/authentication/verify": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify a passkey assertion and start a session.",
+        "description": "Requires the authentication ceremony cookie. On success the stored signature counter is updated and the owner session cookie is issued.",
+        "operationId": "postAuthWebauthnAuthenticationVerify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticationVerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authentication verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebAuthnVerifyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing ceremony, unknown credential or failed verification",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
       }
     },
     "/diagnostics": {
@@ -238,6 +524,16 @@
               }
             }
           },
+          "413": {
+            "description": "Request body exceeds the 640 KiB bookmark JSON limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid URL or missing url field",
             "content": {
@@ -296,40 +592,40 @@
             "name": "category_id",
             "in": "query",
             "required": false,
-            "description": "Filter by exact category ID; takes precedence over category",
+            "description": "Filter by category ID, including its subcategories; takes precedence over category",
             "schema": {
               "type": "string",
-              "description": "Filter by exact category ID; takes precedence over category"
+              "description": "Filter by category ID, including its subcategories; takes precedence over category"
             }
           },
           {
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name, including its subcategories",
             "schema": {
               "type": "string",
-              "description": "Filter by category name"
+              "description": "Filter by category name, including its subcategories"
             }
           },
           {
             "name": "date_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound",
+            "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound"
+              "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "date_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound",
+            "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound"
+              "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -404,20 +700,20 @@
             "name": "last_opened_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound for last opened time",
+            "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound for last opened time"
+              "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "last_opened_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound for last opened time",
+            "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound for last opened time"
+              "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -496,6 +792,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BookmarkListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter or sort parameter",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -676,7 +982,7 @@
           "Bookmarks"
         ],
         "summary": "Return page-independent active-library aggregate counts.",
-        "description": "Counts categories, tags, domains, read state, pinned/starred state, and read-later state for active bookmarks under the same approved library filter context as bookmark listing. Pagination and sorting are intentionally ignored.",
+        "description": "Counts categories, tags, domains, read state, pinned/starred state, and read-later state for active bookmarks under the same approved library filter context as bookmark listing. Pagination and sorting are intentionally ignored, including `limit`. The tag and domain lists are complete unless `list_limit` is given; then each is capped at that many rows and `tags_total`/`domains_total` with the `*_truncated` flags report the uncapped size. GET /tags and GET /domains also return complete lists.",
         "operationId": "getBookmarksAggregates",
         "parameters": [
           {
@@ -717,40 +1023,40 @@
             "name": "category_id",
             "in": "query",
             "required": false,
-            "description": "Filter by exact category ID; takes precedence over category",
+            "description": "Filter by category ID, including its subcategories; takes precedence over category",
             "schema": {
               "type": "string",
-              "description": "Filter by exact category ID; takes precedence over category"
+              "description": "Filter by category ID, including its subcategories; takes precedence over category"
             }
           },
           {
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name, including its subcategories",
             "schema": {
               "type": "string",
-              "description": "Filter by category name"
+              "description": "Filter by category name, including its subcategories"
             }
           },
           {
             "name": "date_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound",
+            "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound"
+              "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "date_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound",
+            "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound"
+              "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -825,20 +1131,31 @@
             "name": "last_opened_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound for last opened time",
+            "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound for last opened time"
+              "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "last_opened_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound for last opened time",
+            "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound for last opened time"
+              "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
+            }
+          },
+          {
+            "name": "list_limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum tag rows and domain rows to return, each list capped separately (default: no cap)",
+            "schema": {
+              "type": "integer",
+              "description": "Maximum tag rows and domain rows to return, each list capped separately (default: no cap)",
+              "minimum": 1
             }
           }
         ],
@@ -968,8 +1285,18 @@
               }
             }
           },
+          "413": {
+            "description": "Request body exceeds the 640 KiB bookmark JSON limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Invalid patch field",
+            "description": "Invalid patch field or unknown category_id",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1213,15 +1540,41 @@
         "tags": [
           "Bookmarks"
         ],
-        "summary": "List trashed bookmarks.",
+        "summary": "List trashed bookmarks with the exact trash total.",
+        "description": "Returns trashed bookmarks newest first. `pagination.total` is the exact number of bookmarks in the trash even when it exceeds one page.",
         "operationId": "getTrash",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size (default 500)",
+            "schema": {
+              "type": "integer",
+              "description": "Page size (default 500)",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip (default 0)",
+            "schema": {
+              "type": "integer",
+              "description": "Rows to skip (default 0)",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Trashed bookmarks",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookmarkArrayResponse"
+                  "$ref": "#/components/schemas/BookmarkListResponse"
                 }
               }
             }
@@ -1607,40 +1960,40 @@
             "name": "category_id",
             "in": "query",
             "required": false,
-            "description": "Filter by exact category ID; takes precedence over category",
+            "description": "Filter by category ID, including its subcategories; takes precedence over category",
             "schema": {
               "type": "string",
-              "description": "Filter by exact category ID; takes precedence over category"
+              "description": "Filter by category ID, including its subcategories; takes precedence over category"
             }
           },
           {
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name, including its subcategories",
             "schema": {
               "type": "string",
-              "description": "Filter by category name"
+              "description": "Filter by category name, including its subcategories"
             }
           },
           {
             "name": "date_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound",
+            "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound"
+              "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "date_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound",
+            "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound"
+              "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -1715,20 +2068,20 @@
             "name": "last_opened_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound for last opened time",
+            "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound for last opened time"
+              "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "last_opened_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound for last opened time",
+            "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound for last opened time"
+              "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -1989,6 +2342,7 @@
           "Categories"
         ],
         "summary": "Delete a category.",
+        "description": "Bookmarks in the category become uncategorized. Child categories move up to the deleted category's parent; a child whose name already exists at that level is renamed with a numeric suffix such as `News (2)`.",
         "operationId": "deleteCategoriesId",
         "parameters": [
           {
@@ -3156,6 +3510,97 @@
         "x-grimoire-source-method": "PUT"
       }
     },
+    "/backup/device": {
+      "get": {
+        "tags": [
+          "Backup"
+        ],
+        "summary": "Read this device's backup ID and label.",
+        "operationId": "getBackupDevice",
+        "responses": {
+          "200": {
+            "description": "This device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeviceResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "GET"
+      },
+      "put": {
+        "tags": [
+          "Backup"
+        ],
+        "summary": "Rename this device; the label is recorded in the snapshots it makes.",
+        "operationId": "putBackupDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupDevicePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or non-object JSON body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid device name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Device name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "device.json could not be read; this device is using a temporary ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyError"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "PUT"
+      }
+    },
     "/backup/destination": {
       "get": {
         "tags": [
@@ -3839,40 +4284,40 @@
             "name": "category_id",
             "in": "query",
             "required": false,
-            "description": "Filter by exact category ID; takes precedence over category",
+            "description": "Filter by category ID, including its subcategories; takes precedence over category",
             "schema": {
               "type": "string",
-              "description": "Filter by exact category ID; takes precedence over category"
+              "description": "Filter by category ID, including its subcategories; takes precedence over category"
             }
           },
           {
             "name": "category",
             "in": "query",
             "required": false,
-            "description": "Filter by category name",
+            "description": "Filter by category name, including its subcategories",
             "schema": {
               "type": "string",
-              "description": "Filter by category name"
+              "description": "Filter by category name, including its subcategories"
             }
           },
           {
             "name": "date_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound",
+            "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound"
+              "description": "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "date_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound",
+            "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound"
+              "description": "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
@@ -3947,20 +4392,20 @@
             "name": "last_opened_from",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time lower bound for last opened time",
+            "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time lower bound for last opened time"
+              "description": "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)"
             }
           },
           {
             "name": "last_opened_to",
             "in": "query",
             "required": false,
-            "description": "Inclusive ISO date or date-time upper bound for last opened time",
+            "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)",
             "schema": {
               "type": "string",
-              "description": "Inclusive ISO date or date-time upper bound for last opened time"
+              "description": "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
             }
           }
         ],
@@ -4088,6 +4533,16 @@
           },
           "422": {
             "description": "Invalid capture request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Capture could not be persisted",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4243,7 +4698,7 @@
           "Integrations"
         ],
         "summary": "Create a managed bearer token for an explicit local integration client.",
-        "description": "The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a token named `Local integration`.",
+        "description": "Requires an owner session cookie; a bearer token cannot mint more tokens. The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a full-scope token named `Local integration`. Set scope to `capture` for a bookmarklet token that may only call POST /capture.",
         "operationId": "postIntegrationTokens",
         "requestBody": {
           "content": {
@@ -4275,6 +4730,16 @@
               }
             }
           },
+          "401": {
+            "description": "A session cookie is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "415": {
             "description": "Request body is not application/json",
             "content": {
@@ -4286,7 +4751,79 @@
             }
           },
           "422": {
-            "description": "Invalid token name",
+            "description": "Invalid token name or scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
+    "/integrations/apple-shortcut": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Generate a Share Sheet shortcut that saves pages to Grimoire.",
+        "description": "Creates a new managed integration token and embeds it in a `SendToGrimoire.shortcut` file that posts shared URLs to `POST /capture` on the given server. On macOS hosts the file is signed with `shortcuts sign --mode anyone`, which contacts Apple's signing service; elsewhere an unsigned file is returned and `X-Grimoire-Shortcut-Signed` is `false`. iOS and macOS only import signed shortcuts, so an unsigned file must be signed on a Mac first. The token is embedded in the file and never returned separately; revoke it from the integration token list.",
+        "operationId": "postIntegrationsAppleShortcut",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppleShortcutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shortcut file attachment. The X-Grimoire-Shortcut-Signed header reports whether the file is signed.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Request body is not application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid server URL, token name, or category",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Signing was attempted on this host but Apple's signing service was unreachable; no token is kept",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5244,17 +5781,35 @@
           },
           "tags": {
             "type": "array",
-            "description": "Tag counts",
+            "description": "Tag counts ordered by count desc then name; capped only when `list_limit` is given",
             "items": {
               "$ref": "#/components/schemas/BookmarkAggregateTag"
             }
           },
+          "tags_total": {
+            "type": "integer",
+            "description": "Distinct tags matching the filter context before `list_limit`",
+            "minimum": 0
+          },
+          "tags_truncated": {
+            "type": "boolean",
+            "description": "Whether tags was cut at `list_limit`; use GET /tags for the full list"
+          },
           "domains": {
             "type": "array",
-            "description": "Domain counts",
+            "description": "Domain counts ordered by count desc then domain; capped only when `list_limit` is given",
             "items": {
               "$ref": "#/components/schemas/BookmarkAggregateDomain"
             }
+          },
+          "domains_total": {
+            "type": "integer",
+            "description": "Distinct domains matching the filter context before `list_limit`",
+            "minimum": 0
+          },
+          "domains_truncated": {
+            "type": "boolean",
+            "description": "Whether domains was cut at `list_limit`; use GET /domains for the full list"
           },
           "read": {
             "$ref": "#/components/schemas/BookmarkReadAggregate"
@@ -5270,7 +5825,11 @@
           "total",
           "categories",
           "tags",
+          "tags_total",
+          "tags_truncated",
           "domains",
+          "domains_total",
+          "domains_truncated",
           "read",
           "pinned",
           "read_later"
@@ -6753,6 +7312,14 @@
             "maxLength": 500,
             "nullable": true
           },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; only active tags are eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "Creation timestamp",
@@ -6763,6 +7330,7 @@
           "id",
           "name",
           "description",
+          "status",
           "created_at"
         ],
         "additionalProperties": false
@@ -6785,6 +7353,14 @@
             "maxLength": 500,
             "nullable": true
           },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; only active tags are eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
+          },
           "created_at": {
             "type": "string",
             "description": "Creation timestamp",
@@ -6800,6 +7376,7 @@
           "id",
           "name",
           "description",
+          "status",
           "created_at",
           "bookmark_count"
         ],
@@ -6827,7 +7404,7 @@
       },
       "TagUpdateRequest": {
         "type": "object",
-        "description": "At least one of name or description is required",
+        "description": "At least one of name, description or status is required",
         "properties": {
           "name": {
             "type": "string",
@@ -6839,6 +7416,14 @@
             "description": "Tag description; blank or null clears it, omitted leaves it unchanged",
             "maxLength": 500,
             "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "description": "Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification",
+            "enum": [
+              "active",
+              "deprecated"
+            ]
           }
         },
         "additionalProperties": false
@@ -8001,9 +8586,19 @@
             "description": "Bookmarks merged into existing URLs",
             "minimum": 0
           },
+          "bookmarksRestored": {
+            "type": "integer",
+            "description": "Subset of bookmarksMerged: bookmarks in Trash restored because --merge was passed",
+            "minimum": 0
+          },
           "bookmarksSkipped": {
             "type": "integer",
             "description": "Bookmarks skipped",
+            "minimum": 0
+          },
+          "bookmarksSkippedInTrash": {
+            "type": "integer",
+            "description": "Subset of bookmarksSkipped: URLs left in Trash because --merge was not passed",
             "minimum": 0
           },
           "bookmarksFailed": {
@@ -8121,6 +8716,7 @@
               "openai_compatible",
               "deepseek",
               "cheaperinference",
+              "requesty",
               "litellm",
               "none"
             ]
@@ -8268,6 +8864,7 @@
                   "openai_compatible",
                   "deepseek",
                   "cheaperinference",
+                  "requesty",
                   "litellm",
                   "none"
                 ]
@@ -8429,6 +9026,30 @@
                 ],
                 "additionalProperties": false
               },
+              "requesty": {
+                "type": "object",
+                "properties": {
+                  "api_key": {
+                    "type": "string",
+                    "description": "Redacted Requesty API key. Empty string means unset"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "description": "Requesty OpenAI-compatible base URL",
+                    "format": "uri"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Requesty chat model"
+                  }
+                },
+                "required": [
+                  "api_key",
+                  "base_url",
+                  "model"
+                ],
+                "additionalProperties": false
+              },
               "litellm": {
                 "type": "object",
                 "properties": {
@@ -8511,6 +9132,7 @@
               "openai_compatible",
               "deepseek",
               "cheaperinference",
+              "requesty",
               "litellm",
               "embeddings"
             ],
@@ -8653,6 +9275,7 @@
                   "openai_compatible",
                   "deepseek",
                   "cheaperinference",
+                  "requesty",
                   "litellm",
                   "none"
                 ]
@@ -8777,6 +9400,25 @@
                   "model": {
                     "type": "string",
                     "description": "Cheaper Inference chat model"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "requesty": {
+                "type": "object",
+                "properties": {
+                  "api_key": {
+                    "type": "string",
+                    "description": "Requesty API key, empty string clears it"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "description": "Requesty OpenAI-compatible base URL",
+                    "format": "uri"
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Requesty chat model"
                   }
                 },
                 "additionalProperties": false
@@ -9083,6 +9725,10 @@
             "description": "Next scheduled run timestamp",
             "format": "date-time",
             "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "description": "Present when the saved cron cannot be used (unsupported, never fires, or more often than hourly); backups then run daily at 03:00 local time and next_run_at reflects that"
           }
         },
         "required": [
@@ -9102,11 +9748,11 @@
           },
           "cron": {
             "type": "string",
-            "description": "Five-part cron expression"
+            "description": "Five-part cron expression; must fire at most once per hour"
           },
           "retention_count": {
             "type": "integer",
-            "description": "Number of local snapshots to retain",
+            "description": "Number of scheduled snapshots to retain; manual snapshots and encrypted packages are never pruned",
             "minimum": 1
           }
         },
@@ -9118,6 +9764,52 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/BackupSchedule"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "BackupDevice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "This device's ID, recorded in the snapshots it makes"
+          },
+          "name": {
+            "type": "string",
+            "description": "This device's label, recorded in the snapshots it makes"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "BackupDevicePatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "New device label; trimmed, 1-64 characters, no control characters",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "BackupDeviceResponse": {
+        "type": "object",
+        "description": "Response data",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BackupDevice"
           }
         },
         "required": [
@@ -9209,6 +9901,27 @@
           "remote_url": {
             "type": "string",
             "description": "Remote S3 URL when uploaded"
+          },
+          "remote_error": {
+            "type": "string",
+            "description": "Present only when S3 is configured and the upload failed; the local backup was kept"
+          },
+          "media_skipped": {
+            "type": "integer",
+            "description": "Cached media files that could not be copied and are not in this backup; the database backup is complete",
+            "minimum": 1
+          },
+          "media_omitted": {
+            "type": "boolean",
+            "description": "True when cached media was left out of the S3 upload because the backup exceeds 512 MiB; the local snapshot keeps it"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Human-readable warnings about this backup",
+            "items": {
+              "type": "string",
+              "description": "Backup warning"
+            }
           }
         },
         "required": [
@@ -9252,6 +9965,20 @@
               "local",
               "remote"
             ]
+          },
+          "device_id": {
+            "type": "string",
+            "description": "ID of the device that made the snapshot; null for older snapshots and remote entries",
+            "nullable": true
+          },
+          "device_name": {
+            "type": "string",
+            "description": "Label of the device that made the snapshot; null for older snapshots and remote entries",
+            "nullable": true
+          },
+          "is_this_device": {
+            "type": "boolean",
+            "description": "True when this device made the snapshot"
           }
         },
         "required": [
@@ -9260,7 +9987,10 @@
           "size_bytes",
           "bookmark_count",
           "created_at",
-          "source"
+          "source",
+          "device_id",
+          "device_name",
+          "is_this_device"
         ],
         "additionalProperties": false
       },
@@ -9403,6 +10133,18 @@
             "type": "string",
             "description": "Package creation timestamp",
             "format": "date-time"
+          },
+          "media_omitted": {
+            "type": "boolean",
+            "description": "True when cached media was left out because the backup exceeds 512 MiB; the source snapshot keeps it"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Human-readable warnings about this package",
+            "items": {
+              "type": "string",
+              "description": "Package warning"
+            }
           }
         },
         "required": [
@@ -9532,6 +10274,14 @@
             "items": {
               "type": "string",
               "description": "Rollback recovery instruction"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Parts of the backup that were not restored, e.g. invalid settings sub-trees; the library was restored",
+            "items": {
+              "type": "string",
+              "description": "Restore warning"
             }
           }
         },
@@ -10512,6 +11262,172 @@
         ],
         "additionalProperties": false
       },
+      "AuthStatus": {
+        "type": "object",
+        "description": "Public authentication state used by the login surface.",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "Whether the daemon requires a credential for data routes"
+          },
+          "authenticated": {
+            "type": "boolean",
+            "description": "Whether the request carries a valid owner session"
+          },
+          "passkey_configured": {
+            "type": "boolean",
+            "description": "Whether at least one passkey credential is stored"
+          },
+          "enrollment_required": {
+            "type": "boolean",
+            "description": "Whether first-time passkey enrolment is still required"
+          }
+        },
+        "required": [
+          "required",
+          "authenticated",
+          "passkey_configured",
+          "enrollment_required"
+        ],
+        "additionalProperties": false
+      },
+      "AuthStatusResponse": {
+        "type": "object",
+        "description": "Authentication status",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuthStatus"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "AuthLogoutResult": {
+        "type": "object",
+        "description": "Logout result",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the session cookie was cleared"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "AuthLogoutResponse": {
+        "type": "object",
+        "description": "Logout response",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuthLogoutResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnOptions": {
+        "type": "object",
+        "description": "WebAuthn PublicKeyCredential options generated by SimpleWebAuthn.",
+        "properties": {},
+        "additionalProperties": true
+      },
+      "WebAuthnOptionsResponse": {
+        "type": "object",
+        "description": "WebAuthn ceremony options",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebAuthnOptions"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnCredential": {
+        "type": "object",
+        "description": "WebAuthn registration or authentication response returned by the browser helper.",
+        "properties": {},
+        "additionalProperties": true
+      },
+      "RegistrationOptionsRequest": {
+        "type": "object",
+        "description": "First-time passkey registration request",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Active one-time enrolment token"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationVerifyRequest": {
+        "type": "object",
+        "description": "Passkey registration response",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/WebAuthnCredential"
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional passkey label",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "additionalProperties": false
+      },
+      "AuthenticationVerifyRequest": {
+        "type": "object",
+        "description": "Passkey authentication response",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/WebAuthnCredential"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnVerifyResult": {
+        "type": "object",
+        "description": "Passkey ceremony result",
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "description": "Whether the ceremony verified"
+          }
+        },
+        "required": [
+          "verified"
+        ],
+        "additionalProperties": false
+      },
+      "WebAuthnVerifyResponse": {
+        "type": "object",
+        "description": "Passkey ceremony result",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebAuthnVerifyResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "IntegrationTokenRecord": {
         "type": "object",
         "description": "Managed local integration token metadata. Full bearer token values are returned only at creation or rotation.",
@@ -10527,6 +11443,14 @@
           "token_prefix": {
             "type": "string",
             "description": "Redacted token prefix for display and support"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Token scope",
+            "enum": [
+              "full",
+              "capture"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -10550,6 +11474,7 @@
           "id",
           "name",
           "token_prefix",
+          "scope",
           "created_at",
           "last_used_at",
           "revoked_at"
@@ -10563,6 +11488,14 @@
             "type": "string",
             "description": "User-visible integration client name",
             "maxLength": 120
+          },
+          "scope": {
+            "type": "string",
+            "description": "Token scope; defaults to full",
+            "enum": [
+              "full",
+              "capture"
+            ]
           }
         },
         "additionalProperties": false
@@ -10612,6 +11545,32 @@
         },
         "required": [
           "data"
+        ],
+        "additionalProperties": false
+      },
+      "AppleShortcutRequest": {
+        "type": "object",
+        "description": "Request to generate a Share Sheet shortcut for Apple Shortcuts",
+        "properties": {
+          "server_url": {
+            "type": "string",
+            "description": "Origin of the Grimoire server as reachable from the device that runs the shortcut",
+            "format": "uri",
+            "maxLength": 2000
+          },
+          "name": {
+            "type": "string",
+            "description": "Name for the integration token created for this shortcut",
+            "maxLength": 120
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional root category name new bookmarks are filed under",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "server_url"
         ],
         "additionalProperties": false
       },

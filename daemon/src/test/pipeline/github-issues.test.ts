@@ -12,6 +12,7 @@ import {
   extractFromGitHubIssue,
   parseGitHubIssueUrl,
 } from "../../pipeline/extractors/github-issues.js";
+import { parseGitHubUrl } from "../../pipeline/extractors/github.js";
 import type { FetchResult } from "../../pipeline/fetcher.js";
 import { runPipeline } from "../../pipeline/pipeline.js";
 import { makeTestDb } from "../helpers/db.js";
@@ -166,7 +167,7 @@ describe("GitHub issue extraction", () => {
     expect(result.title).toBe("Preserve imported bookmark folders");
   });
 
-  it("leaves non-issue GitHub URLs on the repository extractor", async () => {
+  it("sends non-issue, non-repository GitHub URLs to the HTML extractor", async () => {
     const calls: string[] = [];
     const pullUrl = "https://github.com/littleimp/demo/pull/42";
 
@@ -192,9 +193,56 @@ describe("GitHub issue extraction", () => {
 
     const result = await extractContent(pullUrl, makeFetchedHtml(pullUrl), null);
 
-    expect(calls.some((url) => url.endsWith("/repos/littleimp/demo/issues/42"))).toBe(false);
+    // A pull request is not the repository page: it must not become the README.
+    expect(calls).toEqual([]);
+    expect(result.title).toBe("GitHub issue");
+  });
+
+  it("keeps the repository extractor for repository root URLs", async () => {
+    const calls: string[] = [];
+    globalThis.fetch = mockFetch(async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith("/repos/littleimp/demo")) {
+        return jsonResponse({
+          full_name: "littleimp/demo",
+          description: "Repo",
+          language: "TypeScript",
+          topics: [],
+          stargazers_count: 1,
+          pushed_at: null,
+          owner: { login: "littleimp" },
+          default_branch: "main",
+        });
+      }
+      return jsonResponse({ message: "not found" }, 404);
+    });
+
+    for (const repoUrl of [
+      "https://github.com/littleimp/demo",
+      "https://github.com/littleimp/demo/tree/main",
+    ]) {
+      const result = await extractContent(repoUrl, makeFetchedHtml(repoUrl), null);
+      expect(result.title).toBe("littleimp/demo");
+    }
     expect(calls.some((url) => url.endsWith("/repos/littleimp/demo"))).toBe(true);
-    expect(result.title).toBe("littleimp/demo");
+  });
+
+  it("does not treat deeper GitHub paths as repositories", () => {
+    for (const path of [
+      "pull/42",
+      "blob/main/docs/x.md",
+      "wiki",
+      "releases",
+      "commit/abc123",
+      "tree/main/src",
+    ]) {
+      expect(parseGitHubUrl(`https://github.com/littleimp/demo/${path}`)).toBeNull();
+    }
+    expect(parseGitHubUrl("https://github.com/littleimp/demo.git")).toEqual({
+      owner: "littleimp",
+      repo: "demo",
+    });
   });
 
   it("parses only GitHub issue URLs", () => {
@@ -320,12 +368,14 @@ describe("GitHub issue extraction", () => {
     expect(parseGitHubIssueUrl("https://github.com/littleimp/demo/issues/-5")).toBeNull();
   });
 
-  it("merges extracted tags with existing manual tags on reprocess", async () => {
+  it("merges extracted tags with existing manual tags and drops unknown labels", async () => {
     const db: Database = makeTestDb();
     const repo = new BookmarkRepository(db);
     const issueUrl = "https://github.com/littleimp/demo/issues/77";
     const bookmark = repo.create(issueUrl, "GitHub Issue");
     repo.addTag(bookmark.id, "manual");
+    db.run("INSERT INTO tags (id, name, status) VALUES ('tag-bug', 'bug', 'active')");
+    db.run("INSERT INTO tags (id, name, status) VALUES ('tag-import', 'import', 'active')");
 
     globalThis.fetch = mockFetch(async (input) => {
       const url = String(input);
@@ -340,7 +390,7 @@ describe("GitHub issue extraction", () => {
           title: "Capture issue labels",
           body: "Labels should merge into bookmark tags.",
           state: "open",
-          labels: [{ name: "bug" }, { name: "import" }],
+          labels: [{ name: "bug" }, { name: "import" }, { name: "stray-label" }],
           created_at: "2026-06-01T10:00:00Z",
           updated_at: "2026-06-01T10:00:00Z",
           user: { login: "alice" },
@@ -357,6 +407,9 @@ describe("GitHub issue extraction", () => {
     });
 
     const updated = repo.findById(bookmark.id);
-    expect(updated?.tags).toEqual(expect.arrayContaining(["bug", "import", "manual"]))
+    expect(updated?.tags).toEqual(expect.arrayContaining(["bug", "import", "manual"]));
+    expect(updated?.tags).not.toContain("stray-label");
+    const stray = db.query("SELECT id FROM tags WHERE name = 'stray-label'").get();
+    expect(stray).toBeNull();
   });
 });

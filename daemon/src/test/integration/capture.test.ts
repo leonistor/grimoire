@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { createApp } from "../../server.js";
 import { JobQueue } from "../../queue.js";
 import { makeTestDb } from "../helpers/db.js";
+import { sessionCookie } from "../helpers/auth.js";
 
 type IntegrationTokenCreateResponse = {
   data: {
@@ -61,6 +62,7 @@ describe("capture endpoint", () => {
       headers: {
         "Content-Type": "application/json",
         Origin: "http://127.0.0.1:3210",
+        Cookie: sessionCookie(db),
       },
       body: JSON.stringify({ name: "Browser capture" }),
     });

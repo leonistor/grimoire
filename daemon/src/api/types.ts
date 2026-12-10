@@ -89,6 +89,9 @@ export type AiModelCatalogResponseDto = ApiDto<"AiModelCatalogResponse">;
 
 export type BackupScheduleDto = ApiDto<"BackupSchedule">;
 export type BackupSchedulePatchDto = ApiDto<"BackupSchedulePatch">;
+export type BackupDeviceDto = ApiDto<"BackupDevice">;
+export type BackupDevicePatchDto = ApiDto<"BackupDevicePatch">;
+export type BackupDeviceResponseDto = ApiDto<"BackupDeviceResponse">;
 export type BackupScheduleResponseDto = ApiDto<"BackupScheduleResponse">;
 export type BackupDestinationDto = ApiDto<"BackupDestination">;
 export type BackupDestinationPatchDto = ApiDto<"BackupDestinationPatch">;
@@ -133,8 +136,13 @@ export type UpdateCheckResultDto = ApiDto<"UpdateCheckResult">;
 export type UpdateCheckResponseDto = ApiDto<"UpdateCheckResponse">;
 export type ExportBookmarkDto = ApiDto<"ExportBookmark">;
 
+export type AuthStatusDto = ApiDto<"AuthStatus">;
+export type AuthStatusResponseDto = ApiDto<"AuthStatusResponse">;
+export type AuthLogoutResponseDto = ApiDto<"AuthLogoutResponse">;
+
 export type IntegrationTokenRecordDto = ApiDto<"IntegrationTokenRecord">;
 export type IntegrationTokenCreateRequestDto = ApiDto<"IntegrationTokenCreateRequest">;
+export type AppleShortcutRequestDto = ApiDto<"AppleShortcutRequest">;
 export type IntegrationTokenCreateResultDto = ApiDto<"IntegrationTokenCreateResult">;
 export type IntegrationTokenCreateResponseDto = ApiDto<"IntegrationTokenCreateResponse">;
 export type IntegrationTokenListResponseDto = ApiDto<"IntegrationTokenListResponse">;

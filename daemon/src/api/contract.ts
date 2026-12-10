@@ -126,10 +126,14 @@ const bookmarkFilters = {
     { enum: ["all", "any"] }
   ),
   domain: stringSchema("Filter by exact domain"),
-  category_id: stringSchema("Filter by exact category ID; takes precedence over category"),
-  category: stringSchema("Filter by category name"),
-  date_from: stringSchema("Inclusive ISO date or date-time lower bound"),
-  date_to: stringSchema("Inclusive ISO date or date-time upper bound"),
+  category_id: stringSchema("Filter by category ID, including its subcategories; takes precedence over category"),
+  category: stringSchema("Filter by category name, including its subcategories"),
+  date_from: stringSchema(
+    "Inclusive lower bound on saved time: ISO 8601 date (YYYY-MM-DD, a UTC day) or date-time with offset (compared as a UTC instant)"
+  ),
+  date_to: stringSchema(
+    "Inclusive upper bound on saved time: ISO 8601 date (YYYY-MM-DD, through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
+  ),
   read_later: stringSchema("Filter by read-later state; accepts boolean strings or numeric flags", {
     enum: ["true", "false", "1", "0"],
   }),
@@ -139,8 +143,12 @@ const bookmarkFilters = {
   }),
   opened_count_min: integerSchema("Filter to bookmarks opened at least this many times", { minimum: 0 }),
   opened_count_max: integerSchema("Filter to bookmarks opened no more than this many times", { minimum: 0 }),
-  last_opened_from: stringSchema("Inclusive ISO date or date-time lower bound for last opened time"),
-  last_opened_to: stringSchema("Inclusive ISO date or date-time upper bound for last opened time"),
+  last_opened_from: stringSchema(
+    "Inclusive lower bound for last opened time: ISO 8601 date (UTC day) or date-time with offset (compared as a UTC instant)"
+  ),
+  last_opened_to: stringSchema(
+    "Inclusive upper bound for last opened time: ISO 8601 date (through the end of that UTC day) or date-time with offset (compared as a UTC instant)"
+  ),
 };
 
 const bookmarkSortQuery = {
@@ -343,13 +351,35 @@ const schemas = {
     {
       total: integerSchema("Total active bookmarks matching the requested library filter context", { minimum: 0 }),
       categories: arrayOf(ref("BookmarkAggregateCategory"), "Category counts"),
-      tags: arrayOf(ref("BookmarkAggregateTag"), "Tag counts"),
-      domains: arrayOf(ref("BookmarkAggregateDomain"), "Domain counts"),
+      tags: arrayOf(
+        ref("BookmarkAggregateTag"),
+        "Tag counts ordered by count desc then name; capped only when `list_limit` is given"
+      ),
+      tags_total: integerSchema("Distinct tags matching the filter context before `list_limit`", { minimum: 0 }),
+      tags_truncated: booleanSchema("Whether tags was cut at `list_limit`; use GET /tags for the full list"),
+      domains: arrayOf(
+        ref("BookmarkAggregateDomain"),
+        "Domain counts ordered by count desc then domain; capped only when `list_limit` is given"
+      ),
+      domains_total: integerSchema("Distinct domains matching the filter context before `list_limit`", { minimum: 0 }),
+      domains_truncated: booleanSchema("Whether domains was cut at `list_limit`; use GET /domains for the full list"),
       read: ref("BookmarkReadAggregate"),
       pinned: ref("BookmarkPinnedAggregate"),
       read_later: ref("BookmarkReadLaterAggregate"),
     },
-    ["total", "categories", "tags", "domains", "read", "pinned", "read_later"],
+    [
+      "total",
+      "categories",
+      "tags",
+      "tags_total",
+      "tags_truncated",
+      "domains",
+      "domains_total",
+      "domains_truncated",
+      "read",
+      "pinned",
+      "read_later",
+    ],
     "Page-independent active-library aggregate counts"
   ),
   BookmarkAggregatesResponse: envelope(ref("BookmarkAggregates"), "Bookmark aggregate counts response"),
@@ -638,9 +668,13 @@ const schemas = {
       id: stringSchema("Tag ID"),
       name: stringSchema("Tag name"),
       description: nullable(stringSchema("Optional tag description", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; only active tags are eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
     },
-    ["id", "name", "description", "created_at"],
+    ["id", "name", "description", "status", "created_at"],
     "Tag row returned by create and attach endpoints"
   ),
   TagWithCount: objectSchema(
@@ -648,10 +682,14 @@ const schemas = {
       id: stringSchema("Tag ID"),
       name: stringSchema("Tag name"),
       description: nullable(stringSchema("Optional tag description", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; only active tags are eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
       bookmark_count: integerSchema("Active bookmark count", { minimum: 0 }),
     },
-    ["id", "name", "description", "created_at", "bookmark_count"],
+    ["id", "name", "description", "status", "created_at", "bookmark_count"],
     "Tag row with active bookmark count returned by tag listings"
   ),
   TagRequest: objectSchema(
@@ -665,9 +703,13 @@ const schemas = {
     {
       name: stringSchema("New tag name, normalized to lowercase", { maxLength: 50 }),
       description: nullable(stringSchema("Tag description; blank or null clears it, omitted leaves it unchanged", { maxLength: 500 })),
+      status: stringSchema(
+        "Tag lifecycle status; deprecated tags stay on bookmarks but are not eligible for classification",
+        { enum: ["active", "deprecated"] }
+      ),
     },
     [],
-    "At least one of name or description is required"
+    "At least one of name, description or status is required"
   ),
   TagListResponse: envelope(arrayOf(ref("TagWithCount"), "Tags")),
   TagResponse: envelope(ref("TagRecord")),
@@ -1012,7 +1054,9 @@ const schemas = {
       tagsReused: integerSchema("Existing tags reused", { minimum: 0 }),
       bookmarksCreated: integerSchema("Bookmarks created", { minimum: 0 }),
       bookmarksMerged: integerSchema("Bookmarks merged into existing URLs", { minimum: 0 }),
+      bookmarksRestored: integerSchema("Subset of bookmarksMerged: bookmarks in Trash restored because --merge was passed", { minimum: 0 }),
       bookmarksSkipped: integerSchema("Bookmarks skipped", { minimum: 0 }),
+      bookmarksSkippedInTrash: integerSchema("Subset of bookmarksSkipped: URLs left in Trash because --merge was not passed", { minimum: 0 }),
       bookmarksFailed: integerSchema("Bookmarks that failed during apply", { minimum: 0 }),
       mediaImported: integerSchema("Local media files imported", { minimum: 0 }),
       mediaSkipped: integerSchema("Media files skipped", { minimum: 0 }),
@@ -1056,7 +1100,7 @@ const schemas = {
     {
       enabled: booleanSchema("Whether this runtime feature is usable"),
       provider: stringSchema("Resolved provider", {
-        enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "litellm", "none"],
+        enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "requesty", "litellm", "none"],
       }),
       model: nullable(stringSchema("Resolved model")),
       base_url: nullable(stringSchema("Resolved base URL", { format: "uri" })),
@@ -1103,7 +1147,7 @@ const schemas = {
       ai: objectSchema(
         {
           provider: stringSchema("LLM provider", {
-            enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "litellm", "none"],
+            enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "requesty", "litellm", "none"],
           }),
           openai: objectSchema(
             {
@@ -1159,6 +1203,14 @@ const schemas = {
             },
             ["api_key", "base_url", "model"]
           ),
+          requesty: objectSchema(
+            {
+              api_key: stringSchema("Redacted Requesty API key. Empty string means unset"),
+              base_url: stringSchema("Requesty OpenAI-compatible base URL", { format: "uri" }),
+              model: stringSchema("Requesty chat model"),
+            },
+            ["api_key", "base_url", "model"]
+          ),
           litellm: objectSchema(
             {
               api_key: stringSchema("Redacted LiteLLM proxy virtual key. Empty string means unset"),
@@ -1192,6 +1244,7 @@ const schemas = {
           "openai_compatible",
           "deepseek",
           "cheaperinference",
+          "requesty",
           "litellm",
           "embeddings",
         ]
@@ -1240,7 +1293,7 @@ const schemas = {
   SettingsPatch: objectSchema({
     ai: objectSchema({
       provider: stringSchema("LLM provider", {
-        enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "litellm", "none"],
+        enum: ["openai", "ollama", "anthropic", "openrouter", "openai_compatible", "deepseek", "cheaperinference", "requesty", "litellm", "none"],
       }),
       openai: objectSchema({
         api_key: stringSchema("OpenAI API key, empty string clears it"),
@@ -1274,6 +1327,11 @@ const schemas = {
         api_key: stringSchema("Cheaper Inference API key, empty string clears it"),
         base_url: stringSchema("Cheaper Inference OpenAI-compatible base URL", { format: "uri" }),
         model: stringSchema("Cheaper Inference chat model"),
+      }),
+      requesty: objectSchema({
+        api_key: stringSchema("Requesty API key, empty string clears it"),
+        base_url: stringSchema("Requesty OpenAI-compatible base URL", { format: "uri" }),
+        model: stringSchema("Requesty chat model"),
       }),
       litellm: objectSchema({
         api_key: stringSchema("LiteLLM proxy virtual key, empty string clears it"),
@@ -1352,15 +1410,35 @@ const schemas = {
       cron: stringSchema("Five-part cron expression"),
       retention_count: integerSchema("Number of local snapshots to retain", { minimum: 1 }),
       next_run_at: nullable(stringSchema("Next scheduled run timestamp", { format: "date-time" })),
+      error: stringSchema(
+        "Present when the saved cron cannot be used (unsupported, never fires, or more often than hourly); backups then run daily at 03:00 local time and next_run_at reflects that"
+      ),
     },
     ["enabled", "cron", "retention_count", "next_run_at"]
   ),
   BackupSchedulePatch: objectSchema({
     enabled: booleanSchema("Enable scheduled snapshots"),
-    cron: stringSchema("Five-part cron expression"),
-    retention_count: integerSchema("Number of local snapshots to retain", { minimum: 1 }),
+    cron: stringSchema("Five-part cron expression; must fire at most once per hour"),
+    retention_count: integerSchema("Number of scheduled snapshots to retain; manual snapshots and encrypted packages are never pruned", { minimum: 1 }),
   }),
   BackupScheduleResponse: envelope(ref("BackupSchedule")),
+  BackupDevice: objectSchema(
+    {
+      id: stringSchema("This device's ID, recorded in the snapshots it makes"),
+      name: stringSchema("This device's label, recorded in the snapshots it makes"),
+    },
+    ["id", "name"]
+  ),
+  BackupDevicePatch: objectSchema(
+    {
+      name: stringSchema("New device label; trimmed, 1-64 characters, no control characters", {
+        minLength: 1,
+        maxLength: 64,
+      }),
+    },
+    ["name"]
+  ),
+  BackupDeviceResponse: envelope(ref("BackupDevice")),
   BackupDestination: objectSchema(
     {
       path: stringSchema("Effective backup directory"),
@@ -1386,6 +1464,17 @@ const schemas = {
       bookmark_count: integerSchema("Bookmarks included", { minimum: 0 }),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
       remote_url: stringSchema("Remote S3 URL when uploaded"),
+      remote_error: stringSchema(
+        "Present only when S3 is configured and the upload failed; the local backup was kept"
+      ),
+      media_skipped: integerSchema(
+        "Cached media files that could not be copied and are not in this backup; the database backup is complete",
+        { minimum: 1 }
+      ),
+      media_omitted: booleanSchema(
+        "True when cached media was left out of the S3 upload because the backup exceeds 512 MiB; the local snapshot keeps it"
+      ),
+      warnings: arrayOf(stringSchema("Backup warning"), "Human-readable warnings about this backup"),
     },
     ["path", "size_bytes", "bookmark_count", "created_at"]
   ),
@@ -1397,8 +1486,15 @@ const schemas = {
       bookmark_count: integerSchema("Bookmarks included", { minimum: 0 }),
       created_at: stringSchema("Creation timestamp", { format: "date-time" }),
       source: stringSchema("Backup source", { enum: ["local", "remote"] }),
+      device_id: nullable(
+        stringSchema("ID of the device that made the snapshot; null for older snapshots and remote entries")
+      ),
+      device_name: nullable(
+        stringSchema("Label of the device that made the snapshot; null for older snapshots and remote entries")
+      ),
+      is_this_device: booleanSchema("True when this device made the snapshot"),
     },
-    ["name", "path", "size_bytes", "bookmark_count", "created_at", "source"]
+    ["name", "path", "size_bytes", "bookmark_count", "created_at", "source", "device_id", "device_name", "is_this_device"]
   ),
   BackupListResponse: envelope(arrayOf(ref("BackupEntry"), "Backup entries")),
   BackupVerifyRequest: objectSchema(
@@ -1440,6 +1536,10 @@ const schemas = {
       encrypted: booleanSchema("Whether the package is encrypted"),
       size_bytes: integerSchema("Encrypted package size", { minimum: 0 }),
       created_at: stringSchema("Package creation timestamp", { format: "date-time" }),
+      media_omitted: booleanSchema(
+        "True when cached media was left out because the backup exceeds 512 MiB; the source snapshot keeps it"
+      ),
+      warnings: arrayOf(stringSchema("Package warning"), "Human-readable warnings about this package"),
     },
     ["path", "source_path", "encrypted", "size_bytes", "created_at"]
   ),
@@ -1472,6 +1572,10 @@ const schemas = {
       restart_command: stringSchema("Platform-specific command for restarting littleimpd when detectable"),
       health_url: stringSchema("Local health endpoint to poll after restarting the daemon"),
       rollback_instructions: arrayOf(stringSchema("Rollback recovery instruction"), "Manual rollback instructions"),
+      warnings: arrayOf(
+        stringSchema("Restore warning"),
+        "Parts of the backup that were not restored, e.g. invalid settings sub-trees; the library was restored"
+      ),
     },
     [
       "restored_at",
@@ -1810,20 +1914,76 @@ const schemas = {
       "notes",
     ]
   ),
+  AuthStatus: objectSchema(
+    {
+      required: booleanSchema("Whether the daemon requires a credential for data routes"),
+      authenticated: booleanSchema("Whether the request carries a valid owner session"),
+      passkey_configured: booleanSchema("Whether at least one passkey credential is stored"),
+      enrollment_required: booleanSchema("Whether first-time passkey enrolment is still required"),
+    },
+    ["required", "authenticated", "passkey_configured", "enrollment_required"],
+    "Public authentication state used by the login surface."
+  ),
+  AuthStatusResponse: envelope(ref("AuthStatus"), "Authentication status"),
+  AuthLogoutResult: objectSchema(
+    { ok: booleanSchema("Whether the session cookie was cleared") },
+    ["ok"],
+    "Logout result"
+  ),
+  AuthLogoutResponse: envelope(ref("AuthLogoutResult"), "Logout response"),
+  WebAuthnOptions: objectSchema(
+    {},
+    [],
+    "WebAuthn PublicKeyCredential options generated by SimpleWebAuthn.",
+    true
+  ),
+  WebAuthnOptionsResponse: envelope(ref("WebAuthnOptions"), "WebAuthn ceremony options"),
+  WebAuthnCredential: objectSchema(
+    {},
+    [],
+    "WebAuthn registration or authentication response returned by the browser helper.",
+    true
+  ),
+  RegistrationOptionsRequest: objectSchema(
+    { token: stringSchema("Active one-time enrolment token") },
+    ["token"],
+    "First-time passkey registration request"
+  ),
+  RegistrationVerifyRequest: objectSchema(
+    {
+      credential: ref("WebAuthnCredential"),
+      name: stringSchema("Optional passkey label", { maxLength: 120 }),
+    },
+    ["credential"],
+    "Passkey registration response"
+  ),
+  AuthenticationVerifyRequest: objectSchema(
+    { credential: ref("WebAuthnCredential") },
+    ["credential"],
+    "Passkey authentication response"
+  ),
+  WebAuthnVerifyResult: objectSchema(
+    { verified: booleanSchema("Whether the ceremony verified") },
+    ["verified"],
+    "Passkey ceremony result"
+  ),
+  WebAuthnVerifyResponse: envelope(ref("WebAuthnVerifyResult"), "Passkey ceremony result"),
   IntegrationTokenRecord: objectSchema(
     {
       id: stringSchema("Integration token ID"),
       name: stringSchema("User-visible integration client name"),
       token_prefix: stringSchema("Redacted token prefix for display and support"),
+      scope: stringSchema("Token scope", { enum: ["full", "capture"] }),
       created_at: stringSchema("Token creation timestamp", { format: "date-time" }),
       last_used_at: nullable(stringSchema("Most recent successful token use timestamp", { format: "date-time" })),
       revoked_at: nullable(stringSchema("Token revocation timestamp", { format: "date-time" })),
     },
-    ["id", "name", "token_prefix", "created_at", "last_used_at", "revoked_at"],
+    ["id", "name", "token_prefix", "scope", "created_at", "last_used_at", "revoked_at"],
     "Managed local integration token metadata. Full bearer token values are returned only at creation or rotation."
   ),
   IntegrationTokenCreateRequest: objectSchema({
     name: stringSchema("User-visible integration client name", { maxLength: 120 }),
+    scope: stringSchema("Token scope; defaults to full", { enum: ["full", "capture"] }),
   }),
   IntegrationTokenCreateResult: objectSchema(
     {
@@ -1835,6 +1995,18 @@ const schemas = {
   ),
   IntegrationTokenCreateResponse: envelope(ref("IntegrationTokenCreateResult"), "Integration token creation response"),
   IntegrationTokenListResponse: envelope(arrayOf(ref("IntegrationTokenRecord"), "Integration token records")),
+  AppleShortcutRequest: objectSchema(
+    {
+      server_url: stringSchema("Origin of the Grimoire server as reachable from the device that runs the shortcut", {
+        format: "uri",
+        maxLength: 2000,
+      }),
+      name: stringSchema("Name for the integration token created for this shortcut", { maxLength: 120 }),
+      category: stringSchema("Optional root category name new bookmarks are filed under", { maxLength: 100 }),
+    },
+    ["server_url"],
+    "Request to generate a Share Sheet shortcut for Apple Shortcuts"
+  ),
   McpErrorResponse: objectSchema({ error: stringSchema("MCP failure message") }, ["error"]),
   DemoLoadResult: envelope(
     objectSchema(
@@ -1948,10 +2120,14 @@ const exampleBookmarkAggregates = {
     { name: "rag", count: 6 },
     { name: "typescript", count: 4 },
   ],
+  tags_total: 2,
+  tags_truncated: false,
   domains: [
     { domain: "example.com", count: 8 },
     { domain: "docs.example.com", count: 4 },
   ],
+  domains_total: 2,
+  domains_truncated: false,
   read: { read: 3, unread: 9 },
   pinned: { pinned: 2, unpinned: 10 },
   read_later: { yes: 5, no: 7 },
@@ -1981,6 +2157,7 @@ const exampleTag = {
   id: "tag_rag",
   name: "rag",
   description: "Retrieval-augmented generation notes",
+  status: "active",
   created_at: exampleTimestamp,
 } as const;
 
@@ -1993,6 +2170,7 @@ const exampleIntegrationToken = {
   id: "itok_123",
   name: "Raycast MCP",
   token_prefix: "limp_it_7fd9",
+  scope: "full",
   created_at: exampleTimestamp,
   last_used_at: null,
   revoked_at: null,
@@ -2019,6 +2197,79 @@ export const apiContract = {
       tag: "System",
       summary: "Return daemon health, version, uptime, and queue size.",
       responses: { "200": jsonResponse("Daemon health", ref("HealthResponse")) },
+    },
+    {
+      method: "GET",
+      path: "/auth/status",
+      tag: "Authentication",
+      summary: "Return public authentication and passkey configuration state.",
+      responses: { "200": jsonResponse("Authentication status", ref("AuthStatusResponse")) },
+    },
+    {
+      method: "POST",
+      path: "/auth/logout",
+      tag: "Authentication",
+      summary: "Clear the owner session cookie.",
+      responses: { "200": jsonResponse("Logout result", ref("AuthLogoutResponse")) },
+    },
+    {
+      method: "POST",
+      path: "/auth/webauthn/registration/options",
+      tag: "Authentication",
+      summary: "Generate first-time passkey registration options.",
+      description:
+        "Requires the active one-time enrolment token. Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected once a passkey exists.",
+      request: { body: { contentType: "application/json", schema: ref("RegistrationOptionsRequest") } },
+      responses: {
+        "200": jsonResponse("Registration options", ref("WebAuthnOptionsResponse")),
+        "401": problemResponse("Invalid enrolment token"),
+        "409": problemResponse("A passkey is already configured"),
+        "415": problemResponse("Request body is not application/json"),
+        "422": problemResponse("Invalid request body"),
+      },
+    },
+    {
+      method: "POST",
+      path: "/auth/webauthn/registration/verify",
+      tag: "Authentication",
+      summary: "Verify a passkey registration response and start a session.",
+      description:
+        "Requires the registration ceremony cookie. On success the credential is stored, the enrolment token is cleared and the owner session cookie is issued.",
+      request: { body: { contentType: "application/json", schema: ref("RegistrationVerifyRequest") } },
+      responses: {
+        "200": jsonResponse("Registration verified", ref("WebAuthnVerifyResponse")),
+        "401": problemResponse("Missing ceremony or failed verification"),
+        "409": problemResponse("A passkey is already configured or the credential exists"),
+        "415": problemResponse("Request body is not application/json"),
+        "422": problemResponse("Invalid request body"),
+      },
+    },
+    {
+      method: "POST",
+      path: "/auth/webauthn/authentication/options",
+      tag: "Authentication",
+      summary: "Generate passkey authentication options.",
+      description:
+        "Sets a short-lived signed ceremony cookie that the verify endpoint requires. Rejected when no passkey is configured.",
+      responses: {
+        "200": jsonResponse("Authentication options", ref("WebAuthnOptionsResponse")),
+        "409": problemResponse("No passkey is configured"),
+      },
+    },
+    {
+      method: "POST",
+      path: "/auth/webauthn/authentication/verify",
+      tag: "Authentication",
+      summary: "Verify a passkey assertion and start a session.",
+      description:
+        "Requires the authentication ceremony cookie. On success the stored signature counter is updated and the owner session cookie is issued.",
+      request: { body: { contentType: "application/json", schema: ref("AuthenticationVerifyRequest") } },
+      responses: {
+        "200": jsonResponse("Authentication verified", ref("WebAuthnVerifyResponse")),
+        "401": problemResponse("Missing ceremony, unknown credential or failed verification"),
+        "415": problemResponse("Request body is not application/json"),
+        "422": problemResponse("Invalid request body"),
+      },
     },
     {
       method: "GET",
@@ -2074,6 +2325,7 @@ export const apiContract = {
         "201": jsonResponse("Bookmark created", ref("BookmarkResponse")),
         "400": problemResponse("Malformed JSON"),
         "409": problemResponse("URL already exists in trash or archive"),
+        "413": legacyErrorResponse("Request body exceeds the 640 KiB bookmark JSON limit"),
         "422": problemResponse("Invalid URL or missing url field"),
       },
       examples: [
@@ -2139,7 +2391,7 @@ export const apiContract = {
           archived: stringSchema("When true, return archived bookmarks", { enum: ["true", "false"] }),
         }),
       },
-      responses: { "200": jsonResponse("Bookmark page", ref("BookmarkListResponse")) },
+      responses: { "200": jsonResponse("Bookmark page", ref("BookmarkListResponse")), "422": problemResponse("Invalid filter or sort parameter") },
       examples: [
         {
           title: "List filtered bookmarks",
@@ -2162,10 +2414,14 @@ export const apiContract = {
       tag: "Bookmarks",
       summary: "Return page-independent active-library aggregate counts.",
       description:
-        "Counts categories, tags, domains, read state, pinned/starred state, and read-later state for active bookmarks under the same approved library filter context as bookmark listing. Pagination and sorting are intentionally ignored.",
+        "Counts categories, tags, domains, read state, pinned/starred state, and read-later state for active bookmarks under the same approved library filter context as bookmark listing. Pagination and sorting are intentionally ignored, including `limit`. The tag and domain lists are complete unless `list_limit` is given; then each is capped at that many rows and `tags_total`/`domains_total` with the `*_truncated` flags report the uncapped size. GET /tags and GET /domains also return complete lists.",
       request: {
         query: objectSchema({
           ...bookmarkFilters,
+          list_limit: integerSchema(
+            "Maximum tag rows and domain rows to return, each list capped separately (default: no cap)",
+            { minimum: 1 }
+          ),
         }),
       },
       responses: {
@@ -2244,7 +2500,8 @@ export const apiContract = {
         "200": jsonResponse("Updated bookmark", ref("BookmarkResponse")),
         "400": problemResponse("Malformed JSON"),
         "404": problemResponse("Bookmark not found"),
-        "422": problemResponse("Invalid patch field"),
+        "413": legacyErrorResponse("Request body exceeds the 640 KiB bookmark JSON limit"),
+        "422": problemResponse("Invalid patch field or unknown category_id"),
       },
       examples: [
         {
@@ -2311,8 +2568,16 @@ export const apiContract = {
       method: "GET",
       path: "/trash",
       tag: "Bookmarks",
-      summary: "List trashed bookmarks.",
-      responses: { "200": jsonResponse("Trashed bookmarks", ref("BookmarkArrayResponse")) },
+      summary: "List trashed bookmarks with the exact trash total.",
+      description:
+        "Returns trashed bookmarks newest first. `pagination.total` is the exact number of bookmarks in the trash even when it exceeds one page.",
+      request: {
+        query: objectSchema({
+          limit: integerSchema("Page size (default 500)", { minimum: 1, maximum: 500 }),
+          offset: integerSchema("Rows to skip (default 0)", { minimum: 0 }),
+        }),
+      },
+      responses: { "200": jsonResponse("Trashed bookmarks", ref("BookmarkListResponse")) },
     },
     {
       method: "GET",
@@ -2507,6 +2772,8 @@ export const apiContract = {
       path: "/categories/:id",
       tag: "Categories",
       summary: "Delete a category.",
+      description:
+        "Bookmarks in the category become uncategorized. Child categories move up to the deleted category's parent; a child whose name already exists at that level is renamed with a numeric suffix such as `News (2)`.",
       request: { pathParams: idParam() },
       responses: { "204": noContentResponse("Category deleted"), "404": problemResponse("Category not found") },
     },
@@ -3134,6 +3401,34 @@ export const apiContract = {
     },
     {
       method: "GET",
+      path: "/backup/device",
+      tag: "Backup",
+      summary: "Read this device's backup ID and label.",
+      responses: { "200": jsonResponse("This device", ref("BackupDeviceResponse")) },
+    },
+    {
+      method: "PUT",
+      path: "/backup/device",
+      tag: "Backup",
+      summary: "Rename this device; the label is recorded in the snapshots it makes.",
+      request: { body: { contentType: "application/json", schema: ref("BackupDevicePatch") } },
+      responses: {
+        "200": jsonResponse("Renamed device", ref("BackupDeviceResponse")),
+        "400": legacyErrorResponse("Malformed or non-object JSON body"),
+        "422": legacyErrorResponse("Invalid device name"),
+        "500": legacyErrorResponse("Device name could not be saved"),
+        "503": legacyErrorResponse("device.json could not be read; this device is using a temporary ID"),
+      },
+      examples: [
+        {
+          title: "Rename this device",
+          request:
+            'curl -X PUT http://127.0.0.1:3210/backup/device \\\n  -H "Content-Type: application/json" \\\n  -d \'{"name":"Office laptop"}\'',
+        },
+      ],
+    },
+    {
+      method: "GET",
       path: "/backup/destination",
       tag: "Backup",
       summary: "Read the effective backup directory and writability.",
@@ -3393,6 +3688,7 @@ export const apiContract = {
         "409": problemResponse("URL already exists in trash or archive"),
         "413": legacyErrorResponse("Request body exceeds local JSON limit"),
         "422": problemResponse("Invalid capture request"),
+        "500": problemResponse("Capture could not be persisted"),
       },
       examples: [
         {
@@ -3490,13 +3786,14 @@ export const apiContract = {
       tag: "Integrations",
       summary: "Create a managed bearer token for an explicit local integration client.",
       description:
-        "The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a token named `Local integration`.",
+        "Requires an owner session cookie; a bearer token cannot mint more tokens. The full token is returned only once. Store it in the client and use it as an Authorization bearer token. The JSON body is optional; omit it to create a full-scope token named `Local integration`. Set scope to `capture` for a bookmarklet token that may only call POST /capture.",
       request: { body: { contentType: "application/json", schema: ref("IntegrationTokenCreateRequest") } },
       responses: {
         "201": jsonResponse("Integration token created", ref("IntegrationTokenCreateResponse")),
         "400": problemResponse("Malformed JSON"),
+        "401": problemResponse("A session cookie is required"),
         "415": problemResponse("Request body is not application/json"),
-        "422": problemResponse("Invalid token name"),
+        "422": problemResponse("Invalid token name or scope"),
       },
       examples: [
         {
@@ -3513,6 +3810,33 @@ export const apiContract = {
               },
             },
           },
+        },
+      ],
+    },
+    {
+      method: "POST",
+      path: "/integrations/apple-shortcut",
+      tag: "Integrations",
+      summary: "Generate a Share Sheet shortcut that saves pages to Grimoire.",
+      description:
+        "Creates a new managed integration token and embeds it in a `SendToGrimoire.shortcut` file that posts shared URLs to `POST /capture` on the given server. On macOS hosts the file is signed with `shortcuts sign --mode anyone`, which contacts Apple's signing service; elsewhere an unsigned file is returned and `X-Grimoire-Shortcut-Signed` is `false`. iOS and macOS only import signed shortcuts, so an unsigned file must be signed on a Mac first. The token is embedded in the file and never returned separately; revoke it from the integration token list.",
+      request: { body: { contentType: "application/json", schema: ref("AppleShortcutRequest") } },
+      responses: {
+        "200": {
+          description:
+            "Shortcut file attachment. The X-Grimoire-Shortcut-Signed header reports whether the file is signed.",
+          contentType: "application/octet-stream",
+        },
+        "400": problemResponse("Malformed JSON"),
+        "415": problemResponse("Request body is not application/json"),
+        "422": problemResponse("Invalid server URL, token name, or category"),
+        "503": problemResponse("Signing was attempted on this host but Apple's signing service was unreachable; no token is kept"),
+      },
+      examples: [
+        {
+          title: "Generate a shortcut for a Tailscale URL",
+          request:
+            'curl -X POST http://127.0.0.1:3210/integrations/apple-shortcut \\\n  -H "Content-Type: application/json" \\\n  -d \'{"server_url":"https://grimoire.example.ts.net","category":"Safari inbox"}\' \\\n  -o SendToGrimoire.shortcut',
         },
       ],
     },

@@ -26,6 +26,7 @@ function publicToken(row: IntegrationTokenRow): PublicIntegrationToken {
     id: row.id,
     name: row.name,
     token_prefix: row.token_prefix,
+    scope: row.scope,
     created_at: row.created_at,
     last_used_at: row.last_used_at,
     revoked_at: row.revoked_at,
@@ -58,15 +59,18 @@ export class IntegrationTokenRepository {
     return row ? publicToken(row) : null;
   }
 
-  create(name: string): CreatedIntegrationToken {
+  create(
+    name: string,
+    scope: "full" | "capture" = "full"
+  ): CreatedIntegrationToken {
     const token = generateIntegrationToken();
     const row = this.db
-      .query<IntegrationTokenRow, [string, string, string]>(
-        `INSERT INTO integration_tokens (name, token_hash, token_prefix)
-         VALUES (?, ?, ?)
+      .query<IntegrationTokenRow, [string, string, string, string]>(
+        `INSERT INTO integration_tokens (name, token_hash, token_prefix, scope)
+         VALUES (?, ?, ?, ?)
          RETURNING *`
       )
-      .get(name, hashIntegrationToken(token), displayPrefix(token));
+      .get(name, hashIntegrationToken(token), displayPrefix(token), scope);
 
     if (!row) throw new Error("Failed to create integration token");
     return { token, record: publicToken(row) };
@@ -128,4 +132,39 @@ export class IntegrationTokenRepository {
       return publicToken(updated);
     })();
   }
+}
+
+/**
+ * Replaces every integration token in `target` with the rows from `source`.
+ * Used on restore so that the live revocation/rotation state wins over the
+ * snapshot: a token revoked (or rotated away) after the backup was taken must
+ * not become valid again when that backup is restored.
+ */
+export function carryForwardIntegrationTokens(source: Database, target: Database): void {
+  const selectAll = `SELECT id, name, token_hash, token_prefix, scope, created_at, last_used_at, revoked_at
+       FROM integration_tokens ORDER BY id`;
+  const rows = source.query<IntegrationTokenRow, []>(selectAll).all();
+  const existing = target.query<IntegrationTokenRow, []>(selectAll).all();
+  // Leave the restored file untouched when the token state already matches.
+  if (JSON.stringify(rows) === JSON.stringify(existing)) return;
+  const insert = target.query(
+    `INSERT INTO integration_tokens
+       (id, name, token_hash, token_prefix, scope, created_at, last_used_at, revoked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  target.transaction(() => {
+    target.run("DELETE FROM integration_tokens");
+    for (const row of rows) {
+      insert.run(
+        row.id,
+        row.name,
+        row.token_hash,
+        row.token_prefix,
+        row.scope,
+        row.created_at,
+        row.last_used_at,
+        row.revoked_at
+      );
+    }
+  })();
 }

@@ -18,6 +18,7 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | [Development](./04-development.md) | Local frontend + daemon |
 | [Install without Docker](./05-install-without-docker.md) | Native install on macOS/Linux |
 | [Remote access](./06-remote-access.md) | Loopback default and safe remote use |
+| [Authentication](./07-authentication.md) | Passkey login, sessions and integration token scopes |
 | [FAQ](./faq.md) | Common questions |
 
 ## Reference
@@ -25,6 +26,7 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | Doc | What it covers |
 | --- | --- |
 | [docker-deployment.md](./docker-deployment.md) | Docker deployment details |
+| [VOCABULARY.md](./VOCABULARY.md) | Tag statuses, vocabulary classification evidence and backfill |
 | [diagnostics.md](./diagnostics.md) | Diagnostics surface |
 | [api-contract.json](./api-contract.json) | API contract source of truth |
 

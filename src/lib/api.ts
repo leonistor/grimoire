@@ -4,7 +4,13 @@
 
 import type {
   AiModelCatalogResponseDto,
+  AuthLogoutResponseDto,
+  AuthStatusDto,
+  AuthStatusResponseDto,
   BackupDestinationDto,
+  BackupDeviceDto,
+  BackupDevicePatchDto,
+  BackupDeviceResponseDto,
   BackupDestinationPatchDto,
   BackupDestinationResponseDto,
   BackupEntryDto,
@@ -39,6 +45,7 @@ import type {
   ImportDuplicatePolicyDto,
   ImportFolderRemappingInputDto,
   ImportProgressEventDto,
+  AppleShortcutRequestDto,
   IntegrationTokenCreateRequestDto,
   IntegrationTokenCreateResultDto,
   IntegrationTokenCreateResponseDto,
@@ -72,6 +79,12 @@ import type {
   UpdateCheckResponseDto,
   UpdateCheckResultDto,
 } from "../../daemon/src/api/types";
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
 import { demoApiBase, isDemoMode } from "@/demo/enabled";
 import { transport } from "./api/transport";
 
@@ -96,6 +109,11 @@ export function resolveDaemonUrl(
     if (currentOrigin) {
       const parsedOrigin = new URL(currentOrigin);
       if (!isDev || !isLoopbackHostname(parsedOrigin.hostname)) return parsedOrigin.origin;
+      // Keep the development cookie same-site with the Vite origin. Mixing
+      // localhost and 127.0.0.1 makes SameSite=Lax drop the session cookie.
+      if (parsedOrigin.port === "8080") {
+        return `http://${parsedOrigin.hostname}:3210`;
+      }
     }
     return DEFAULT_DAEMON_URL;
   }
@@ -205,10 +223,13 @@ export interface ApiCategoryRecord {
 type ApiTagDto = TagListResponseDto["data"][number];
 type ApiTagRecordDto = TagResponseDto["data"];
 
+export type ApiTagStatus = "active" | "deprecated";
+
 export interface ApiTag {
   id: ApiTagDto["id"];
   name: ApiTagDto["name"];
   description: ApiTagDto["description"];
+  status: ApiTagStatus;
   created_at: ApiTagDto["created_at"];
   bookmark_count: ApiTagDto["bookmark_count"];
 }
@@ -217,6 +238,7 @@ export interface ApiTagRecord {
   id: ApiTagRecordDto["id"];
   name: ApiTagRecordDto["name"];
   description: ApiTagRecordDto["description"];
+  status: ApiTagStatus;
   created_at: ApiTagRecordDto["created_at"];
 }
 
@@ -391,6 +413,11 @@ export interface ApiSettings {
       base_url: SettingsDto["ai"]["cheaperinference"]["base_url"];
       model: SettingsDto["ai"]["cheaperinference"]["model"];
     };
+    requesty: {
+      api_key: SettingsDto["ai"]["requesty"]["api_key"];
+      base_url: SettingsDto["ai"]["requesty"]["base_url"];
+      model: SettingsDto["ai"]["requesty"]["model"];
+    };
     litellm: {
       api_key: SettingsDto["ai"]["litellm"]["api_key"];
       base_url: SettingsDto["ai"]["litellm"]["base_url"];
@@ -478,10 +505,72 @@ async function apiFetch<T>(
   return res.json() as Promise<T>;
 }
 
+// ─── Authentication ───────────────────────────────────────────────────────────
+
+export type ApiAuthStatus = AuthStatusDto;
+
+export async function getAuthStatus(): Promise<AuthStatusResponseDto> {
+  return apiFetch<AuthStatusResponseDto>("/auth/status");
+}
+
+export async function logout(): Promise<AuthLogoutResponseDto> {
+  return apiFetch<AuthLogoutResponseDto>("/auth/logout", { method: "POST" });
+}
+
+export interface PasskeyOptionsResponse<T> {
+  data: T;
+}
+
+export interface PasskeyVerifyResponse {
+  data: { verified: boolean };
+}
+
+export async function beginPasskeyRegistration(
+  token: string
+): Promise<PasskeyOptionsResponse<PublicKeyCredentialCreationOptionsJSON>> {
+  return apiFetch<PasskeyOptionsResponse<PublicKeyCredentialCreationOptionsJSON>>(
+    "/auth/webauthn/registration/options",
+    { method: "POST", body: JSON.stringify({ token }) }
+  );
+}
+
+export async function verifyPasskeyRegistration(
+  credential: RegistrationResponseJSON,
+  name?: string
+): Promise<PasskeyVerifyResponse> {
+  return apiFetch<PasskeyVerifyResponse>("/auth/webauthn/registration/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential, ...(name ? { name } : {}) }),
+  });
+}
+
+export async function beginPasskeyLogin(): Promise<
+  PasskeyOptionsResponse<PublicKeyCredentialRequestOptionsJSON>
+> {
+  return apiFetch<PasskeyOptionsResponse<PublicKeyCredentialRequestOptionsJSON>>(
+    "/auth/webauthn/authentication/options",
+    { method: "POST" }
+  );
+}
+
+export async function verifyPasskeyLogin(
+  credential: AuthenticationResponseJSON
+): Promise<PasskeyVerifyResponse> {
+  return apiFetch<PasskeyVerifyResponse>("/auth/webauthn/authentication/verify", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
 // ─── Health ───────────────────────────────────────────────────────────────────
 
 export async function checkHealth(): Promise<boolean> {
   return (await fetchHealth(`${DAEMON_URL}/health`)) !== null;
+}
+
+/** The running daemon's version from /health, or null when it is unreachable. */
+export async function getDaemonVersion(): Promise<string | null> {
+  return (await fetchHealth(`${DAEMON_URL}/health`))?.version ?? null;
 }
 
 export async function checkHealthAfterRestore(restoredAt: string, healthUrl: string): Promise<boolean> {
@@ -596,13 +685,25 @@ export interface ListBookmarksParams extends LibraryParityFilterParams, LibraryS
 export type LibraryAggregatesParams = Omit<
   ListBookmarksParams,
   "limit" | "offset" | "sort" | "direction" | "archived"
->;
+> & {
+  /**
+   * Cap on the tag and domain lists; omitted, both lists are complete. Named apart
+   * from the listing page `limit`, which is not forwarded here.
+   */
+  list_limit?: number;
+};
 export interface LibraryAggregatesResponse {
   data: {
     total: number;
     categories: Array<{ id: string; name: string; count: number }>;
+    /** Top tags by count; see tags_total/tags_truncated for the uncapped size. */
     tags: Array<{ name: string; count: number }>;
+    tags_total: number;
+    tags_truncated: boolean;
+    /** Top domains by count; see domains_total/domains_truncated for the uncapped size. */
     domains: Array<{ domain: string; count: number }>;
+    domains_total: number;
+    domains_truncated: boolean;
     read: { read: number; unread: number };
     pinned: { pinned: number; unpinned: number };
     read_later: { yes: number; no: number };
@@ -639,6 +740,7 @@ export async function listLibraryAggregates(
   if (params.date_to) q.set("date_to", params.date_to);
   if (params.read_later != null) q.set("read_later", params.read_later ? "true" : "false");
   appendLibraryParityFilters(q, params);
+  if (params.list_limit != null) q.set("list_limit", String(params.list_limit));
   const qs = q.toString();
   return apiFetch<LibraryAggregatesResponse>(`/bookmarks/aggregates${qs ? `?${qs}` : ""}`);
 }
@@ -705,8 +807,15 @@ export async function permanentDeleteBookmark(id: string): Promise<void> {
   await apiFetch<void>(`/bookmarks/${id}/permanent`, { method: "DELETE" });
 }
 
-export async function listTrashedBookmarks(): Promise<BookmarkArrayResponseDto> {
-  return apiFetch<BookmarkArrayResponseDto>("/trash");
+/** GET /trash: newest-first page of trashed bookmarks; pagination.total is the exact trash size. */
+export async function listTrashedBookmarks(
+  params: { limit?: number; offset?: number } = {}
+): Promise<BookmarkListResponseDto> {
+  const q = new URLSearchParams();
+  if (params.limit != null) q.set("limit", String(params.limit));
+  if (params.offset != null) q.set("offset", String(params.offset));
+  const qs = q.toString();
+  return apiFetch<BookmarkListResponseDto>(`/trash${qs ? `?${qs}` : ""}`);
 }
 
 export async function getBookmarkStatus(id: string): Promise<BookmarkPipelineStatusResponseDto> {
@@ -825,7 +934,7 @@ export async function renameTag(id: string, name: string): Promise<ApiTagRespons
   return updateTag(id, { name });
 }
 
-/** Update a tag's name and/or description. A null or blank description clears it. */
+/** Update a tag's name, description and/or status. A null or blank description clears it. */
 export async function updateTag(id: string, patch: TagUpdateRequestDto): Promise<ApiTagResponse> {
   return apiFetch<ApiTagResponse>(`/tags/${id}`, {
     method: "PUT",
@@ -899,7 +1008,8 @@ export async function importBookmarksFile(
 /** Subscribe to import progress via SSE. Returns a cleanup function. */
 export function subscribeToImportProgress(
   importId: string,
-  onProgress: (state: ImportProgressEventDto) => void
+  onProgress: (state: ImportProgressEventDto) => void,
+  onError?: () => void
 ): () => void {
   if (isDemoMode) {
     throw new ApiError(
@@ -916,8 +1026,17 @@ export function subscribeToImportProgress(
       // Ignore malformed progress events; the stream can continue.
     }
   });
-  es.onerror = () => es.close();
-  return () => es.close();
+  let closed = false;
+  es.onerror = () => {
+    if (closed) return;
+    closed = true;
+    es.close();
+    onError?.();
+  };
+  return () => {
+    closed = true;
+    es.close();
+  };
 }
 
 // ─── Domains ──────────────────────────────────────────────────────────────────
@@ -1082,6 +1201,32 @@ export async function downloadExport(
   return { blob: await res.blob(), filename };
 }
 
+// ─── Apple Shortcut ───────────────────────────────────────────────────────────
+
+/**
+ * Generates a Share Sheet shortcut file. The daemon creates a fresh integration
+ * token and embeds it in the file, so every call adds one token to the list.
+ */
+export async function downloadAppleShortcut(
+  request: AppleShortcutRequestDto
+): Promise<{ blob: Blob; filename: string; signed: boolean }> {
+  const res = await transport.fetch(`${DAEMON_URL}/integrations/apple-shortcut`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!res.ok) {
+    throw await responseError(res);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename="([^"]+)"/);
+  return {
+    blob: await res.blob(),
+    filename: match?.[1] ?? "SendToGrimoire.shortcut",
+    signed: res.headers.get("X-Grimoire-Shortcut-Signed") === "true",
+  };
+}
+
 // ─── Backup & Restore ─────────────────────────────────────────────────────────
 
 export interface ApiBackupEntry {
@@ -1091,6 +1236,10 @@ export interface ApiBackupEntry {
   bookmark_count: BackupEntryDto["bookmark_count"];
   created_at: BackupEntryDto["created_at"];
   source: BackupEntryDto["source"];
+  /** Device that made the snapshot; null for older snapshots and remote entries. */
+  device_id: BackupEntryDto["device_id"];
+  device_name: BackupEntryDto["device_name"];
+  is_this_device: BackupEntryDto["is_this_device"];
 }
 
 export interface ApiBackupResult {
@@ -1099,6 +1248,8 @@ export interface ApiBackupResult {
   bookmark_count: BackupResultDto["bookmark_count"];
   created_at: BackupResultDto["created_at"];
   remote_url?: BackupResultDto["remote_url"];
+  /** Set when S3 is configured but the upload failed; the local backup was kept. */
+  remote_error?: string;
 }
 
 export interface ApiRestoreResult {
@@ -1140,8 +1291,14 @@ export interface ApiEncryptedBackupPackageVerificationResult {
   created_at: EncryptedBackupPackageVerificationResultDto["created_at"];
 }
 
-export async function createBackup(): Promise<BackupResultDto> {
-  return apiFetch<BackupResultDto>("/backup", { method: "POST" });
+/**
+ * Result of POST /backup. `remote_error` is present only when S3 is configured,
+ * the upload failed and the local backup was kept.
+ */
+export type BackupCreateResult = BackupResultDto & { remote_error?: string };
+
+export async function createBackup(): Promise<BackupCreateResult> {
+  return apiFetch<BackupCreateResult>("/backup", { method: "POST" });
 }
 
 export async function listBackups(includeRemote = false): Promise<BackupListResponseDto> {
@@ -1230,6 +1387,25 @@ export async function updateBackupSchedule(
   });
 }
 
+// ─── Backup device ────────────────────────────────────────────────────────────
+
+export interface ApiBackupDevice {
+  id: BackupDeviceDto["id"];
+  name: BackupDeviceDto["name"];
+}
+
+export async function getBackupDevice(): Promise<BackupDeviceResponseDto> {
+  return apiFetch<BackupDeviceResponseDto>("/backup/device");
+}
+
+export async function updateBackupDevice(name: string): Promise<BackupDeviceResponseDto> {
+  const patch: BackupDevicePatchDto = { name };
+  return apiFetch<BackupDeviceResponseDto>("/backup/device", {
+    method: "PUT",
+    body: JSON.stringify(patch),
+  });
+}
+
 // ─── Backup destination ───────────────────────────────────────────────────────
 
 export interface ApiBackupDestination {
@@ -1259,10 +1435,17 @@ export async function listIntegrationTokens(): Promise<IntegrationTokenListRespo
   return apiFetch<IntegrationTokenListResponseDto>("/integration-tokens");
 }
 
-export async function createIntegrationToken(name?: string): Promise<IntegrationTokenCreateResponseDto> {
+export async function createIntegrationToken(
+  name?: string,
+  scope?: "full" | "capture"
+): Promise<IntegrationTokenCreateResponseDto> {
+  const body: IntegrationTokenCreateRequestDto = {
+    ...(name ? { name } : {}),
+    ...(scope ? { scope } : {}),
+  };
   return apiFetch<IntegrationTokenCreateResponseDto>("/integration-tokens", {
     method: "POST",
-    ...(name ? { body: JSON.stringify({ name } satisfies IntegrationTokenCreateRequestDto) } : {}),
+    ...(Object.keys(body).length > 0 ? { body: JSON.stringify(body) } : {}),
   });
 }
 

@@ -68,18 +68,24 @@ export interface BookmarkMediaRow {
   created_at: string;
 }
 
+export type TagStatus = "active" | "deprecated";
+
 export interface TagRow {
   id: string;
   name: string;
   description: string | null;
+  status: TagStatus;
   created_at: string;
 }
+
+export type IntegrationTokenScope = "full" | "capture";
 
 export interface IntegrationTokenRow {
   id: string;
   name: string;
   token_hash: string;
   token_prefix: string;
+  scope: IntegrationTokenScope;
   created_at: string;
   last_used_at: string | null;
   revoked_at: string | null;

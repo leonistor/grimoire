@@ -9,7 +9,7 @@ let fetchImpl: FetchImplementation = defaultFetch;
 
 export const transport = {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    return fetchImpl(input, init);
+    return fetchImpl(input, { credentials: "include", ...init });
   },
 };
 

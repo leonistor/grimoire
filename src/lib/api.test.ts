@@ -5,8 +5,10 @@ import {
   createTag,
   deleteTag,
   fetchAiModels,
+  getAuthStatus,
   importBookmarksFile,
   listLibraryAggregates,
+  listTrashedBookmarks,
   listBookmarks,
   previewImportBookmarksFile,
   recordBookmarkOpen,
@@ -17,6 +19,7 @@ import {
   updateBookmark,
 } from "./api";
 import type { LibraryAggregatesParams, ListBookmarksParams } from "./api";
+import { resetFetchImplementation, setFetchImplementation } from "./api/transport";
 
 describe("daemon URL resolution", () => {
   it("defaults to the packaged daemon URL when no override is configured", () => {
@@ -41,12 +44,41 @@ describe("daemon URL resolution", () => {
 
   it("keeps the Vite development frontend pointed at the daemon port", () => {
     expect(resolveDaemonUrl(undefined, "http://127.0.0.1:8080", true)).toBe("http://127.0.0.1:3210");
+    expect(resolveDaemonUrl(undefined, "http://localhost:8080", true)).toBe("http://localhost:3210");
   });
 
   it("rejects non-loopback daemon URL overrides", () => {
     expect(() => resolveDaemonUrl("https://example.com:3220")).toThrow(
       "VITE_DAEMON_URL must point to localhost, 127.0.0.1, or ::1"
     );
+  });
+});
+
+describe("credentialed API requests", () => {
+  it("sends cookies with auth status requests", async () => {
+    let received: RequestInit | undefined;
+    const restore = setFetchImplementation(async (_input, init) => {
+      received = init;
+      return new Response(
+        JSON.stringify({
+          data: {
+            required: true,
+            authenticated: false,
+            passkey_configured: false,
+            enrollment_required: true,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+
+    try {
+      await getAuthStatus();
+      expect(received?.credentials).toBe("include");
+    } finally {
+      restore();
+      resetFetchImplementation();
+    }
   });
 });
 
@@ -353,10 +385,34 @@ describe("library filter API", () => {
     expect(url.searchParams.get("opened_count_min")).toBe("1");
     expect(url.searchParams.get("last_opened_to")).toBe("2026-06-02");
     expect(url.searchParams.get("limit")).toBeNull();
+    expect(url.searchParams.get("list_limit")).toBeNull();
     expect(url.searchParams.get("offset")).toBeNull();
     expect(url.searchParams.get("sort")).toBeNull();
     expect(url.searchParams.get("direction")).toBeNull();
     expect(url.searchParams.get("archived")).toBeNull();
+  });
+
+  it("sends the aggregate list cap and the trash page window", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ data: [], pagination: { total: 0, limit: 500, offset: 0, has_more: false } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    );
+
+    await listLibraryAggregates({ list_limit: 200 });
+    await listTrashedBookmarks({ limit: 500, offset: 500 });
+    await listTrashedBookmarks();
+
+    const aggregatesUrl = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(aggregatesUrl.pathname).toBe("/bookmarks/aggregates");
+    expect(aggregatesUrl.searchParams.get("list_limit")).toBe("200");
+    expect(aggregatesUrl.searchParams.get("limit")).toBeNull();
+    const trashUrl = new URL(String(fetchSpy.mock.calls[1][0]));
+    expect(trashUrl.pathname).toBe("/trash");
+    expect(trashUrl.searchParams.get("limit")).toBe("500");
+    expect(trashUrl.searchParams.get("offset")).toBe("500");
+    expect(new URL(String(fetchSpy.mock.calls[2][0])).search).toBe("");
   });
 
   it("serializes server sort params for search requests", async () => {
