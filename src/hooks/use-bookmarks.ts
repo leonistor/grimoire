@@ -502,6 +502,7 @@ export function replaceStoredLibraryTag(from: string, to: string | null): void {
 
 type BookmarkPatch = {
   title?: string | null;
+  url?: string;
   category_id?: string | null;
   tags?: string[];
   is_pinned?: 0 | 1;
@@ -1241,9 +1242,12 @@ export function useBookmarks() {
   const updateBookmarkField = useCallback(async (id: string, field: "title" | "url" | "summary", value: string): Promise<void> => {
     if (field === "title") {
       await updateMutateAsync({ id, patch: { title: value } });
+    } else if (field === "url") {
+      // The daemon re-ingests the new URL and recomputes the domain; the detail
+      // refetch in onSettled brings those derived fields back.
+      await updateMutateAsync({ id, patch: { url: value } });
     }
-    // url and summary changes are not directly supported by PUT /bookmarks/:id
-    // (url changes would require re-ingestion; summary is from content extraction)
+    // summary is derived from page content, not directly editable.
   }, [updateMutateAsync]);
 
   const importBookmarks = useCallback(() => {

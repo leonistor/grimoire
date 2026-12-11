@@ -20,6 +20,8 @@ describe("keyword search ranking", () => {
       summary: "",
       tags: fields.tags ?? "",
       content: fields.content ?? "",
+      url: bookmark.url,
+      domain: bookmark.domain,
     });
     return bookmark.id;
   }
@@ -39,5 +41,15 @@ describe("keyword search ranking", () => {
     add("content", { content: "the quick wombat digs a burrow" });
 
     expect(search("wombat")[0].snippet).toContain("[[HL]]wombat[[/HL]]");
+  });
+
+  it("matches URL tokens through FTS and ranks a title hit above a URL hit", () => {
+    const urlOnly = add("facetypes", {
+      title: "Unrelated title",
+      content: "no matching token here",
+    });
+    const title = add("typed", { title: "facetypes guide" });
+
+    expect(search("facetypes").map((item) => item.id)).toEqual([title, urlOnly]);
   });
 });

@@ -1,8 +1,11 @@
 /**
- * POST /import — Netscape HTML bookmark file import.
+ * POST /import — bookmark file import.
  *
- * Accepts multipart/form-data with a `file` field containing a .html bookmark
- * export from Chrome, Firefox, Safari, or Edge.
+ * Accepts multipart/form-data with a `file` field. Netscape HTML exports
+ * (.html/.htm) from Chrome, Firefox, Safari, or Edge and plain-text/Markdown
+ * lists (.md/.txt) are both accepted; the format is chosen from the filename
+ * (or sniffed from the content for unknown extensions). Both parsers produce
+ * the same row shape, so preview, duplicate policies and progress are shared.
  *
  * Returns an import summary immediately after parsing.
  * Each bookmark is enqueued as an "ingest" job for the background pipeline.
@@ -23,6 +26,7 @@ import {
   type ParsedSkippedBookmark,
   type ParseResult,
 } from "../import/netscape-parser.js";
+import { parseMarkdownBookmarks } from "../import/markdown-parser.js";
 import { log } from "../logger.js";
 
 interface ImportDeps {
@@ -186,6 +190,8 @@ interface ImportAnalysis {
   folders: string[][];
   tags: string[];
   warnings: string[];
+  /** Source-folder keys the owner explicitly remapped in the preview. */
+  explicitFolders: Set<string>;
 }
 
 interface ImportFolderMappingInput {
@@ -243,7 +249,12 @@ function scheduleProgressCleanup(importId: string): void {
   }, PROGRESS_TTL_MS);
 }
 
-async function readImportRequest(c: Context): Promise<{ text: string; formData: FormData } | Response> {
+interface ImportRequestInput {
+  parsed: ParseResult;
+  formData: FormData;
+}
+
+async function readImportRequest(c: Context): Promise<ImportRequestInput | Response> {
   const contentType = c.req.header("content-type") ?? "";
   if (!contentType.includes("multipart/form-data")) {
     return problem(c, 415, "Unsupported Media Type", "Request must be multipart/form-data");
@@ -275,17 +286,27 @@ async function readImportRequest(c: Context): Promise<{ text: string; formData: 
     return problem(c, 413, "Payload Too Large", `File exceeds ${MAX_BYTES / 1024 / 1024} MB limit`);
   }
 
-  // Basic sanity check: must look like a Netscape bookmark file
-  if (!/<A\s/i.test(text) && !/<DL/i.test(text)) {
-    return problem(
-      c,
-      422,
-      "Unprocessable Entity",
-      "File does not appear to be a Netscape bookmark HTML export"
-    );
+  const fileName = (file.name ?? "").toLowerCase();
+  const looksLikeNetscape = /<A\s/i.test(text) || /<DL[\s>]/i.test(text);
+
+  // The extension is authoritative for the formats the UI offers. An unknown
+  // extension falls back to sniffing the content so API callers need no new route.
+  if (/\.(md|markdown|txt)$/.test(fileName)) {
+    return { parsed: parseMarkdownBookmarks(text), formData };
+  }
+  if (/\.html?$/.test(fileName) || looksLikeNetscape) {
+    if (!looksLikeNetscape) {
+      return problem(
+        c,
+        422,
+        "Unprocessable Entity",
+        "File does not appear to be a Netscape bookmark HTML export"
+      );
+    }
+    return { parsed: parseNetscapeBookmarks(text), formData };
   }
 
-  return { text, formData };
+  return { parsed: parseMarkdownBookmarks(text), formData };
 }
 
 function parseDuplicatePolicy(formData: FormData): ImportDuplicatePolicy | string {
@@ -842,6 +863,7 @@ function analyzeImport(
     folders: parsed.folders.map((folder) => folder.path),
     tags: uniqueImportTags(parsed),
     warnings: parsed.warnings,
+    explicitFolders: new Set<string>(),
   };
 }
 
@@ -984,7 +1006,7 @@ export function createImportRoute(deps: ImportDeps): Hono {
       return problem(c, 422, "Unprocessable Entity", duplicatePolicy);
     }
 
-    const parsed = parseNetscapeBookmarks(input.text);
+    const parsed = input.parsed;
     if (parsed.warnings.length > 0) {
       log.warn("Import preview: parser warnings", { count: parsed.warnings.length, sample: parsed.warnings.slice(0, 3) });
     }
@@ -1013,7 +1035,7 @@ export function createImportRoute(deps: ImportDeps): Hono {
       return problem(c, 422, "Unprocessable Entity", duplicatePolicy);
     }
 
-    const parsed = parseNetscapeBookmarks(input.text);
+    const parsed = input.parsed;
 
     if (parsed.warnings.length > 0) {
       log.warn("Import: parser warnings", { count: parsed.warnings.length, sample: parsed.warnings.slice(0, 3) });
@@ -1030,6 +1052,9 @@ export function createImportRoute(deps: ImportDeps): Hono {
     }
 
     const analysis = analyzeImport(parsed, repo, duplicatePolicy, remapping);
+    analysis.explicitFolders = new Set(
+      remappingInput.folders.map((mapping) => folderKey(mapping.sourcePath))
+    );
 
     // Generate a stable import ID for the SSE progress stream
     const importId = crypto.randomUUID();
@@ -1191,10 +1216,17 @@ async function processImport(
   const report = importResultReport(analysis);
 
   for (const mapping of analysis.remapping.folders) {
-    if (mapping.action === "existing") {
+    // Only a path the owner chose in the preview may create vocabulary. A
+    // source folder that merely defaults to "create" must not add a category.
+    if (
+      mapping.action === "existing" ||
+      !analysis.explicitFolders.has(folderKey(mapping.sourcePath))
+    ) {
       continue;
     }
-    ensureImportCategoryPath(mapping.targetPath, categoryRepo, categoryPathCache, categoryStats);
+    ensureImportCategoryPath(mapping.targetPath, categoryRepo, categoryPathCache, categoryStats, {
+      allowCreate: true,
+    });
   }
 
   state.categoriesCreated = categoryStats.created;
@@ -1354,14 +1386,17 @@ function resolveImportCategoryId(
 ): string | null {
   if (row.targetCategoryId) return row.targetCategoryId;
   if (row.targetCategoryPath.length === 0) return null;
-  return ensureImportCategoryPath(row.targetCategoryPath, categoryRepo, cache, stats);
+  return ensureImportCategoryPath(row.targetCategoryPath, categoryRepo, cache, stats, {
+    allowCreate: false,
+  });
 }
 
 function ensureImportCategoryPath(
   path: string[],
   categoryRepo: CategoryRepository,
   cache: Map<string, string>,
-  stats: { created: number; reused: number }
+  stats: { created: number; reused: number },
+  options: { allowCreate: boolean }
 ): string | null {
   let parentId: string | null = null;
   let currentId: string | null = null;
@@ -1371,7 +1406,8 @@ function ensureImportCategoryPath(
     segments.push(name);
     const key = JSON.stringify(segments);
     const cached = cache.get(key);
-    if (cached) {
+    if (cached !== undefined) {
+      if (cached === "") return null;
       parentId = cached;
       currentId = cached;
       continue;
@@ -1384,6 +1420,11 @@ function ensureImportCategoryPath(
       currentId = existing.id;
       stats.reused++;
       continue;
+    }
+
+    if (!options.allowCreate) {
+      cache.set(key, "");
+      return null;
     }
 
     const created = categoryRepo.create(name, parentId);

@@ -54,17 +54,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TagCount, DomainCount } from "@/types/bookmark";
-import { FolderOpen, Tag, Clock, Flame, Hash, Globe, ChevronDown, ChevronRight, ExternalLink, History, Bot, Plus, X, Archive, Check, Pencil, Trash2, FolderInput, Settings, GripVertical, BookmarkCheck, LogOut } from "lucide-react";
+import { FolderOpen, Tag, Clock, Flame, Hash, ChevronDown, ChevronRight, ExternalLink, History, Bot, Plus, X, Archive, Check, Pencil, Trash2, FolderInput, Settings, GripVertical, BookmarkCheck, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { generatedFavicon } from "@/lib/media-url";
 import { isDemoMode } from "@/demo/enabled";
 import { DemoInstallPrompt } from "@/components/DemoInstallPrompt";
 
-const DOMAINS_COLLAPSED_COUNT = 5;
-const DOMAINS_PAGE_THRESHOLD = 20;
 const TAGS_COLLAPSED_COUNT = 8;
 const COLLAPSED_CATEGORIES_STORAGE_KEY = "grimoire-sidebar-collapsed-categories-v1";
 
@@ -353,17 +350,13 @@ function AppSidebarView({
   categoriesError = false,
   tags,
   tagsTotal,
-  domains,
-  domainsTotal,
   selectedCategory,
   selectedCategoryId,
   selectedTag,
   selectedTags,
-  selectedDomain,
   onSelectCategory,
   onSelectTag,
   onToggleTag,
-  onSelectDomain,
   totalCount,
 }: AppSidebarProps) {
   const { state } = useSidebar();
@@ -379,7 +372,6 @@ function AppSidebarView({
     }
     onSelectTag(activeTags.length === 1 && activeTags[0] === tag ? null : tag);
   };
-  const [domainsExpanded, setDomainsExpanded] = useState(false);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState(loadCollapsedCategoryIds);
   const [addingCategory, setAddingCategory] = useState(false);
@@ -631,20 +623,9 @@ function AppSidebarView({
   });
   const pendingSuggestions = suggestionsData?.meta.pending ?? 0;
 
-  // A selected domain or tag outside the returned top list (capped aggregates) is
-  // pinned at the end of the visible list so the active filter stays highlighted.
+  // A selected tag outside the returned top list (capped aggregates) is pinned
+  // at the end of the visible list so the active filter stays highlighted.
   // Its count is unknown there, so it is shown without one.
-  const pinnedDomain =
-    selectedDomain && !domains.some((d) => d.domain === selectedDomain)
-      ? [{ domain: selectedDomain, count: null }]
-      : [];
-  const visibleDomains: Array<{ domain: string; count: number | null }> = [
-    ...(domainsExpanded ? domains : domains.slice(0, DOMAINS_COLLAPSED_COUNT)),
-    ...pinnedDomain,
-  ];
-  const hasMoreDomains = domains.length > DOMAINS_COLLAPSED_COUNT;
-  const domainsTruncated = (domainsTotal ?? 0) > domains.length;
-  const showViewAllLink = domainsTruncated || domains.length >= DOMAINS_PAGE_THRESHOLD;
   const tagsTruncated = (tagsTotal ?? 0) > tags.length;
 
   const visibleTags: Array<{ tag: string; count: number | null }> = [
@@ -914,73 +895,6 @@ function AppSidebarView({
                 })()}
               </DragOverlay>
               </DndContext>
-            </SidebarGroupContent>
-          </SidebarGroup>
-
-          {/* Domains */}
-          <SidebarGroup>
-            <SidebarGroupLabel>
-              <Globe className="h-3.5 w-3.5 mr-1.5" />
-              {!collapsed && "Domains"}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {visibleDomains.map((d) => (
-                  <SidebarMenuItem key={d.domain}>
-                    <SidebarMenuButton
-                      onClick={() => onSelectDomain(selectedDomain === d.domain ? null : d.domain)}
-                      className={cn(selectedDomain === d.domain && "bg-accent text-accent-foreground")}
-                      tooltip={collapsed ? (d.count === null ? d.domain : `${d.domain} (${d.count})`) : undefined}
-                    >
-                      <img
-                        src={generatedFavicon(d.domain)}
-                        alt=""
-                        className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                      />
-                      {!collapsed && (
-                        <>
-                          <span className="text-xs truncate font-mono">{d.domain}</span>
-                          {d.count !== null && (
-                            <Badge variant="secondary" className="ml-auto text-[10px] h-4 px-1.5 font-mono">
-                              {d.count}
-                            </Badge>
-                          )}
-                        </>
-                      )}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-                {!collapsed && hasMoreDomains && (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => setDomainsExpanded(!domainsExpanded)}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      {domainsExpanded ? (
-                        <ChevronDown className="h-3 w-3 shrink-0" />
-                      ) : (
-                        <ChevronRight className="h-3 w-3 shrink-0" />
-                      )}
-                      <span className="text-xs">
-                        {domainsExpanded ? "Show less" : `Show ${domains.length - DOMAINS_COLLAPSED_COUNT} more`}
-                      </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-                {!collapsed && showViewAllLink && (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => navigate("/domains")}
-                      className="text-primary hover:text-primary"
-                    >
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                      <span className="text-xs font-medium">
-                        {domainsTruncated ? `View all ${domainsTotal!.toLocaleString()} domains` : "View all domains"}
-                      </span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-              </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
 

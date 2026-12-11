@@ -1,6 +1,7 @@
 // e2e/update-notification.spec.ts
 import { test, expect, type Page } from "@playwright/test";
 import { BASE } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 import type { UpdateCheckResultDto } from "../daemon/src/api/types";
 
 const UPDATE_CHECK_URL = `${BASE}/updates/check`;
@@ -10,12 +11,13 @@ const UPDATE_CHECK_URL = `${BASE}/updates/check`;
  * The health endpoint must return for the daemon to be considered online.
  */
 async function setupBaseMocks(page: Page) {
-  await page.route(`${BASE}/health`, (route) =>
+  await mockAuthStatus(page);
+  await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({
       json: { status: "ok", version: "0.0.0", uptime: 100, queueSize: 0 },
     })
   );
-  await page.route(`${BASE}/settings`, (route) =>
+  await mockDaemonRoute(page, "/settings", (route) =>
     route.fulfill({
       json: {
         data: {
@@ -31,22 +33,22 @@ async function setupBaseMocks(page: Page) {
       },
     })
   );
-  await page.route(`${BASE}/bookmarks**`, (route) =>
+  await mockDaemonRoute(page, "/bookmarks**", (route) =>
     route.fulfill({ json: { data: [], pagination: { total: 0, limit: 20, offset: 0, has_more: false } } })
   );
-  await page.route(`${BASE}/bookmarks/aggregates**`, (route) =>
+  await mockDaemonRoute(page, "/bookmarks/aggregates**", (route) =>
     route.fulfill({ json: { data: { categories: [], tags: [], domains: [] } } })
   );
-  await page.route(`${BASE}/categories`, (route) =>
+  await mockDaemonRoute(page, "/categories", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/tags**`, (route) =>
+  await mockDaemonRoute(page, "/tags**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/domains**`, (route) =>
+  await mockDaemonRoute(page, "/domains**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/suggestions**`, (route) =>
+  await mockDaemonRoute(page, "/suggestions**", (route) =>
     route.fulfill({ json: { data: [], meta: { pending: 0, total: 0 } } })
   );
 }

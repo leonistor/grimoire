@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
 import { enrichBookmark } from "../../ai/enrichment.js";
+import type { LlmUsage } from "../../ai/llm-client.js";
 import { makeTestDb } from "../helpers/db.js";
 import { mockFetch } from "../helpers/fetch.js";
 
@@ -91,6 +92,49 @@ describe("enrichBookmark", () => {
 
   // ── Happy path ──────────────────────────────────────────────────────────
 
+  it("forwards provider usage for cost metering", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+    const payload = JSON.stringify({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              summary: "A short summary about TypeScript.",
+              tags: ["typescript"],
+              category: "Article",
+              confidence: 0.8,
+            }),
+          },
+        },
+      ],
+      id: "gen-1",
+      provider: "Example Provider",
+      usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, cost: 0.00002 },
+    });
+    globalThis.fetch = mockFetch(
+      async () => new Response(payload, { status: 200, headers: { "content-type": "application/json" } })
+    );
+
+    const seen: LlmUsage[] = [];
+    await enrichBookmark(
+      db,
+      LLM_CONFIG,
+      { bookmarkId, title: "TypeScript Tips", content: "Some content." },
+      { onUsage: (usage) => seen.push(usage) }
+    );
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({
+      promptTokens: 100,
+      completionTokens: 40,
+      totalTokens: 140,
+      cost: 0.00002,
+      generationId: "gen-1",
+      provider: "Example Provider",
+    });
+  });
+
   it("parses valid LLM JSON and persists summary, tags, category", async () => {
     const bookmarkId = insertBookmark(db);
     addTag(db, "typescript");
@@ -130,7 +174,7 @@ describe("enrichBookmark", () => {
     const runs = classificationRuns(db, bookmarkId);
     expect(runs).toHaveLength(1);
     expect(runs[0].model).toBe("test-model");
-    expect(runs[0].prompt_version).toBe("enrichment-tags-v1");
+    expect(runs[0].prompt_version).toBe("enrichment-v3");
     expect(JSON.parse(runs[0].candidates)).toEqual(["typescript", "web-dev"]);
     expect(JSON.parse(runs[0].selected_tags)).toEqual(["typescript", "web-dev"]);
     expect(JSON.parse(runs[0].rejected_tags)).toEqual([]);
@@ -141,6 +185,33 @@ describe("enrichBookmark", () => {
       `SELECT c.name FROM categories c JOIN bookmarks b ON b.category_id = c.id WHERE b.id = ?`
     ).get(bookmarkId);
     expect(cat?.name).toBe("Article");
+  });
+
+  it("strips provider caveats about thin extraction from the stored summary", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+
+    globalThis.fetch = mockFetch(async () =>
+      makeLlmResponse(
+        JSON.stringify({
+          summary: "Cherry Studio is a desktop AI workstation. Only the title was captured, so the features are inferred from it and should be checked on the live page.",
+          tags: ["typescript"],
+          category: "Tool",
+          confidence: 0.8,
+        })
+      ));
+
+    await enrichBookmark(db, LLM_CONFIG, {
+      bookmarkId,
+      title: "Cherry Studio",
+      content: "",
+    });
+
+    const content = db.query<{ summary: string }, [string]>(
+      "SELECT summary FROM bookmark_content WHERE bookmark_id = ?"
+    ).get(bookmarkId);
+    expect(content?.summary).toBe("Cherry Studio is a desktop AI workstation.");
+    expect(content?.summary.toLowerCase()).not.toContain("title was captured");
   });
 
   it("sanitises tags to lowercase hyphenated format", async () => {

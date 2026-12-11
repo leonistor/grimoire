@@ -159,8 +159,9 @@ describe("capture endpoint", () => {
     expect(await res.json()).toMatchObject({ detail: "`is_pinned` must be a boolean" });
   });
 
-  it("resolves a root category name when category_id is not supplied", async () => {
+  it("resolves an existing root category name when category_id is not supplied", async () => {
     const token = await createToken();
+    db.run("INSERT INTO categories (name) VALUES (?)", ["Reading Queue"]);
 
     const res = await app.request("/capture", {
       method: "POST",
@@ -180,6 +181,28 @@ describe("capture endpoint", () => {
       .query<{ name: string }, [string]>("SELECT name FROM categories WHERE id = ?")
       .get(json.data.bookmark.category_id ?? "");
     expect(category?.name).toBe("Reading Queue");
+  });
+
+  it("does not create a category from an unknown capture name", async () => {
+    const token = await createToken();
+
+    const res = await app.request("/capture", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearer(token) },
+      body: JSON.stringify({
+        url: "https://example.com/category-name-unknown",
+        category: "Invented Category",
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    const json = (await res.json()) as CaptureResponse;
+    expect(json.data.bookmark.category_id).toBeNull();
+    expect(
+      db.query<{ count: number }, [string]>(
+        "SELECT COUNT(*) AS count FROM categories WHERE name = ?"
+      ).get("Invented Category")?.count
+    ).toBe(0);
   });
 
   it("accepts the documented maximum notes size under the capture body limit", async () => {

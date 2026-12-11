@@ -110,6 +110,30 @@ describe("SearchRepository — keywordSearch", () => {
     expect(result.items).toHaveLength(0);
   });
 
+  it("finds a bookmark whose URL matches but whose title and content do not", () => {
+    const facetypes = bookmarkRepo.create(
+      "https://facetypes.xyz/sans-serif/",
+      "Fonts"
+    );
+    bookmarkRepo.create("https://other.example.com", "Unrelated");
+    const result = searchRepo.keywordSearch({ q: "facetypes", limit: 10, offset: 0 });
+    expect(result.total).toBe(1);
+    expect(result.items[0].id).toBe(facetypes.id);
+  });
+
+  it("matches domain text through the keyword search", () => {
+    const bm = bookmarkRepo.create("https://docs.example.dev/guide", "Guide");
+    const result = searchRepo.keywordSearch({ q: "example.dev", limit: 10, offset: 0 });
+    expect(result.items.map((i) => i.id)).toContain(bm.id);
+  });
+
+  it("treats LIKE wildcards in the query as literal text", () => {
+    bookmarkRepo.create("https://alpha.com", "Alpha");
+    bookmarkRepo.create("https://beta.com", "Beta");
+    const result = searchRepo.keywordSearch({ q: "%", limit: 10, offset: 0 });
+    expect(result.total).toBe(0);
+  });
+
   it("search does not return trashed bookmarks even when title matches", () => {
     const bm = bookmarkRepo.create("https://hidden.com", "SecretTitle");
     bookmarkRepo.softDelete(bm.id);

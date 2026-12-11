@@ -337,6 +337,8 @@ describe("pipeline index stage", () => {
       summary: "uniquephasedescmigrate only in description",
       tags: "",
       content: "imported markdown without that token",
+      url: "",
+      domain: "",
     });
     globalThis.fetch = mockFetch(async () => makeHtmlResponse(html, url));
 
@@ -509,6 +511,8 @@ describe("pipeline index stage", () => {
       summary: "uniqueextractfaildesc",
       tags: "",
       content: "",
+      url: "",
+      domain: "",
     });
 
     const extractSpy = spyOn(extractor, "extractContent").mockImplementation(async () => {

@@ -6,5 +6,7 @@ export interface ExtractionResult {
   publishedAt: string | null; // ISO-8601 or null
   wordCount: number | null;
   language: string | null;
+  /** Site metadata or GitHub repo description, when the source provides one. */
+  description?: string | null;
   tags?: string[];
 }

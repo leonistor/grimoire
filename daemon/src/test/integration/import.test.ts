@@ -57,6 +57,15 @@ function formWithHtml(html: string, extraFields: Record<string, string> = {}): F
   return formData;
 }
 
+function formWithMarkdown(markdown: string, extraFields: Record<string, string> = {}): FormData {
+  const formData = new FormData();
+  formData.append("file", new Blob([markdown], { type: "text/markdown" }), "bookmarks.md");
+  for (const [key, value] of Object.entries(extraFields)) {
+    formData.append(key, value);
+  }
+  return formData;
+}
+
 async function createBookmark(app: ReturnType<typeof createApp>, url: string, title: string): Promise<string> {
   const res = await app.request("/bookmarks", {
     method: "POST",
@@ -234,6 +243,13 @@ describe("Import API", () => {
     </DL><p>
   </DL><p>
 </DL><p>`;
+    // Source folders only reuse existing vocabulary; seed it explicitly first.
+    const docsRow = db.query<{ id: string }, []>("INSERT INTO categories (name) VALUES ('Docs') RETURNING id").get()!;
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('Runtime', ?)").run(docsRow.id);
+    db.query("INSERT INTO categories (name) VALUES ('Empty Folder')").run();
+    const workRow = db.query<{ id: string }, []>("INSERT INTO categories (name) VALUES ('Work') RETURNING id").get()!;
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('Runtime', ?)").run(workRow.id);
+
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
 
@@ -284,6 +300,33 @@ describe("Import API", () => {
     });
   });
 
+  it("does not create categories from source folders that are not in the vocabulary", async () => {
+    const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3>Brand New Folder</H3>
+  <DL><p>
+    <DT><A HREF="https://example.com/new-folder">New Page</A>
+  </DL><p>
+</DL>`;
+    const formData = new FormData();
+    formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+
+    const res = await app.request("/import", { method: "POST", body: formData });
+    expect(res.status).toBe(200);
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+
+    expect(
+      db.query<{ count: number }, [string]>(
+        "SELECT COUNT(*) AS count FROM categories WHERE name = ?"
+      ).get("Brand New Folder")?.count
+    ).toBe(0);
+    expect(
+      db.query<{ category_id: string | null }, [string]>(
+        "SELECT category_id FROM bookmarks WHERE url = ?"
+      ).get("https://example.com/new-folder")?.category_id
+    ).toBeNull();
+  });
+
   it("reuses imported category paths on re-import and reports category progress", async () => {
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
@@ -299,6 +342,17 @@ describe("Import API", () => {
     async function runImport(): Promise<string> {
       const formData = new FormData();
       formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+      // The owner explicitly maps both source folders to "create", so the first
+      // import seeds the vocabulary and the second reuses those same paths.
+      formData.append(
+        "remapping",
+        JSON.stringify({
+          folders: [
+            { sourcePath: ["Research"], action: "create" },
+            { sourcePath: ["Research", "Databases"], action: "create" },
+          ],
+        })
+      );
       const res = await app.request("/import", { method: "POST", body: formData });
       expect(res.status).toBe(200);
       const json = await res.json() as { data: { progressUrl: string } };
@@ -341,6 +395,19 @@ describe("Import API", () => {
 </DL><p>`;
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+    // Explicitly map each source folder to "create"; the route still caps the
+    // resulting path at three levels, so Level Four is never created.
+    formData.append(
+      "remapping",
+      JSON.stringify({
+        folders: [
+          { sourcePath: ["Level One"], action: "create" },
+          { sourcePath: ["Level One", "Level Two"], action: "create" },
+          { sourcePath: ["Level One", "Level Two", "Level Three"], action: "create" },
+          { sourcePath: ["Level One", "Level Two", "Level Three", "Level Four"], action: "create" },
+        ],
+      })
+    );
 
     const res = await app.request("/import", { method: "POST", body: formData });
     expect(res.status).toBe(200);
@@ -381,6 +448,14 @@ describe("Import API", () => {
 </DL><p>`;
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+    // Explicitly create the long source folder so the route's 100-character
+    // cap on imported category names is exercised.
+    formData.append(
+      "remapping",
+      JSON.stringify({
+        folders: [{ sourcePath: [longFolderName], action: "create" }],
+      })
+    );
 
     const res = await app.request("/import", { method: "POST", body: formData });
     expect(res.status).toBe(200);
@@ -504,11 +579,22 @@ describe("Import API", () => {
       archived: "restore_merge",
       trashed: "restore_merge",
     };
+    // Source folders only become categories when the owner remaps them explicitly.
+    const folderRemapping = JSON.stringify({
+      folders: [
+        { sourcePath: ["Research"], action: "create" },
+        { sourcePath: ["Research", "Batch A"], action: "create" },
+        { sourcePath: ["Research", "Batch B"], action: "create" },
+        { sourcePath: ["Research", "Batch C"], action: "create" },
+        { sourcePath: ["Research", "Empty Batch"], action: "create" },
+      ],
+    });
     const html = largeMixedImportHtml();
     const previewRes = await app.request("/import/preview", {
       method: "POST",
       body: formWithHtml(html, {
         duplicatePolicy: JSON.stringify(duplicatePolicy),
+        remapping: folderRemapping,
       }),
     });
 
@@ -574,6 +660,7 @@ describe("Import API", () => {
       method: "POST",
       body: formWithHtml(html, {
         duplicatePolicy: JSON.stringify(duplicatePolicy),
+        remapping: folderRemapping,
       }),
     });
     expect(importRes.status).toBe(200);
@@ -779,6 +866,10 @@ describe("Import API", () => {
       .get();
     expect(existingCategory).toBeDefined();
     expect(curatedTag).toBeDefined();
+
+    // The inherited "Research/AI" child folder is not explicitly remapped, so its
+    // target category must already exist in the vocabulary to be reused.
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('AI', ?)").run(existingCategory!.id);
 
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
@@ -1236,6 +1327,8 @@ describe("Import API", () => {
       method: "PUT",
       body: JSON.stringify({ tags: ["existing"], notes: "Existing note" }),
     });
+    // The merge reuses the imported category only if that vocabulary already exists.
+    db.query("INSERT INTO categories (name) VALUES ('Imported Folder')").run();
 
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
@@ -1353,5 +1446,106 @@ describe("Import API", () => {
     expect(tags).toContainEqual({ bookmark_id: archivedId, name: "archived-old" });
     expect(tags).toContainEqual({ bookmark_id: trashedId, name: "trashed-new" });
     expect(tags).toContainEqual({ bookmark_id: trashedId, name: "trashed-old" });
+  });
+
+  it("imports a Markdown file through the same preview, duplicate and progress flow", async () => {
+    const existingId = await createBookmark(app, "https://bun.sh/docs", "Existing Bun");
+    await app.request(`/bookmarks/${existingId}`, {
+      method: "PUT",
+      body: JSON.stringify({ tags: ["prior"] }),
+    });
+
+    const markdown = `# Research
+[Bun docs](https://bun.sh/docs)
+https://example.com/plain
+nodejs.org/en/docs
+http://127.0.0.1/admin
+notaurl
+`;
+    const extraFields = {
+      duplicatePolicy: JSON.stringify({ active: "merge" }),
+      remapping: JSON.stringify({
+        folders: [{ sourcePath: ["Research"], action: "create" }],
+      }),
+    };
+
+    const previewRes = await app.request("/import/preview", {
+      method: "POST",
+      body: formWithMarkdown(markdown, extraFields),
+    });
+    expect(previewRes.status).toBe(200);
+    const preview = await previewRes.json() as {
+      data: {
+        summary: {
+          totalRows: number;
+          importableRows: number;
+          new: number;
+          activeDuplicates: number;
+          invalidUrls: number;
+          privateUrls: number;
+          created: number;
+          merged: number;
+          skipped: number;
+        };
+        folders: string[][];
+        rows: Array<{
+          classification: string;
+          action: string;
+          url: string | null;
+          existingBookmarkId: string | null;
+        }>;
+      };
+    };
+    expect(preview.data.summary).toMatchObject({
+      totalRows: 5,
+      importableRows: 3,
+      new: 2,
+      activeDuplicates: 1,
+      invalidUrls: 1,
+      privateUrls: 1,
+      created: 2,
+      merged: 1,
+      skipped: 2,
+    });
+    expect(preview.data.folders).toEqual([["Research"]]);
+    expect(preview.data.rows.map((row) => row.classification)).toEqual([
+      "active_duplicate",
+      "new",
+      "new",
+      "private_url",
+      "invalid_url",
+    ]);
+    expect(preview.data.rows[0]).toMatchObject({
+      url: "https://bun.sh/docs",
+      action: "merge",
+      existingBookmarkId: existingId,
+    });
+
+    const importRes = await app.request("/import", {
+      method: "POST",
+      body: formWithMarkdown(markdown, extraFields),
+    });
+    expect(importRes.status).toBe(200);
+    const summary = await importRes.json() as { data: { folders: number; progressUrl: string } };
+    expect(summary.data.folders).toBe(1);
+
+    const progress = await app.request(summary.data.progressUrl);
+    expect(progress.status).toBe(200);
+    const payload = readProgressPayload(await progress.text());
+    expect(payload).toMatchObject({
+      queued: 2,
+      merged: 1,
+      skipped: 2,
+      failed: 0,
+      total: 5,
+      done: true,
+      error: null,
+    });
+
+    expect(bookmarkByUrl<{ id: string }>(db, "https://example.com/plain", "id")).not.toBeNull();
+    expect(bookmarkByUrl<{ id: string }>(db, "https://nodejs.org/en/docs", "id")).not.toBeNull();
+    expect(bookmarkByUrl<{ id: string }>(db, "http://127.0.0.1/admin", "id")).toBeNull();
+    expect(tagNamesForBookmark(db, existingId)).toEqual(["prior"]);
+    expect(db.query<{ name: string }, []>("SELECT name FROM categories").get()?.name).toBe("Research");
   });
 });

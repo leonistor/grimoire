@@ -55,7 +55,7 @@ ORDER BY rowid;
 INSERT INTO bookmark_fts_rowid (bookmark_id)
 SELECT bookmark_id FROM temp._fts_rowid_rebuild;
 
-INSERT INTO bookmarks_fts (rowid, bookmark_id, title, summary, tags, content)
+INSERT INTO bookmarks_fts (rowid, bookmark_id, title, summary, tags, content, url, domain)
 SELECT
   m.fts_rowid,
   src.id,
@@ -68,7 +68,9 @@ SELECT
     ELSE src.d || ' ' || src.s
   END,
   src.tags,
-  src.content
+  src.content,
+  src.url,
+  src.domain
 FROM (
   SELECT
     b.id AS id,
@@ -81,7 +83,9 @@ FROM (
       JOIN bookmark_tags bt ON bt.tag_id = t.id
       WHERE bt.bookmark_id = b.id
     ), '') AS tags,
-    COALESCE(bc.markdown, b.title, b.url, '') AS content
+    COALESCE(bc.markdown, b.title, b.url, '') AS content,
+    COALESCE(b.url, '') AS url,
+    COALESCE(b.domain, '') AS domain
   FROM temp._fts_rowid_rebuild r
   JOIN bookmarks b ON b.id = r.bookmark_id
   LEFT JOIN bookmark_content bc ON bc.bookmark_id = b.id

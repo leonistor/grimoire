@@ -21,6 +21,8 @@ describe("trg_bookmarks_fts_update (0018)", () => {
       summary: "migrateddesc llmsummarytoken",
       tags: "",
       content: "body",
+      url: "",
+      domain: "",
     });
 
     db.run("UPDATE bookmarks SET is_pinned = 1 WHERE id = ?", [id]);

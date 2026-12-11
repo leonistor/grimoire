@@ -1,33 +1,35 @@
 // e2e/first-run.spec.ts
 import { test, expect, type Page } from "@playwright/test";
 import { BASE, makeApiBookmark, makeHealthResponse, makeSettingsResponse } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 
 async function setupBaseMocks(
   page: Page,
   bookmarks: unknown[],
   aiProvider: "openai" | "ollama" | "none" = "none"
 ) {
-  await page.route(`${BASE}/health`, (route) =>
+  await mockAuthStatus(page);
+  await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({ json: makeHealthResponse() })
   );
-  await page.route(`${BASE}/categories`, (route) =>
+  await mockDaemonRoute(page, "/categories", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/domains**`, (route) =>
+  await mockDaemonRoute(page, "/domains**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/tags**`, (route) =>
+  await mockDaemonRoute(page, "/tags**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
-  await page.route(`${BASE}/suggestions**`, (route) =>
+  await mockDaemonRoute(page, "/suggestions**", (route) =>
     route.fulfill({ json: { data: [], meta: { pending: 0, total: 0 } } })
   );
-  await page.route(`${BASE}/settings`, (route) =>
+  await mockDaemonRoute(page, "/settings", (route) =>
     route.fulfill({
       json: makeSettingsResponse(aiProvider),
     })
   );
-  await page.route(`${BASE}/bookmarks**`, async (route) => {
+  await mockDaemonRoute(page, "/bookmarks**", async (route) => {
     const method = route.request().method();
     if (method === "GET") {
       return route.fulfill({
@@ -158,27 +160,28 @@ test.describe("First-run experience", () => {
 
 test.describe("Review Queue cold-start guard", () => {
   async function setupReviewMocks(page: Page, bookmarkTotal: number) {
-    await page.route(`${BASE}/health`, (route) =>
+    await mockAuthStatus(page);
+    await mockDaemonRoute(page, "/health", (route) =>
       route.fulfill({ json: makeHealthResponse() })
     );
-    await page.route(`${BASE}/categories`, (route) =>
+    await mockDaemonRoute(page, "/categories", (route) =>
       route.fulfill({ json: { data: [] } })
     );
-    await page.route(`${BASE}/domains**`, (route) =>
+    await mockDaemonRoute(page, "/domains**", (route) =>
       route.fulfill({ json: { data: [] } })
     );
-    await page.route(`${BASE}/tags**`, (route) =>
+    await mockDaemonRoute(page, "/tags**", (route) =>
       route.fulfill({ json: { data: [] } })
     );
-    await page.route(`${BASE}/settings`, (route) =>
+    await mockDaemonRoute(page, "/settings", (route) =>
       route.fulfill({
         json: makeSettingsResponse("openai"),
       })
     );
-    await page.route(`${BASE}/suggestions**`, (route) =>
+    await mockDaemonRoute(page, "/suggestions**", (route) =>
       route.fulfill({ json: { data: [], meta: { pending: 0 } } })
     );
-    await page.route(`${BASE}/bookmarks**`, (route) =>
+    await mockDaemonRoute(page, "/bookmarks**", (route) =>
       route.fulfill({
         json: {
           data: [],
@@ -210,13 +213,13 @@ test.describe("Review Queue cold-start guard", () => {
 test.describe("Daemon offline banner", () => {
   test("shows offline banner when daemon is unreachable on first launch", async ({ page }) => {
     // Make all daemon requests fail (network error)
-    await page.route(`${BASE}/**`, (route) => route.abort("connectionrefused"));
+    await mockDaemonRoute(page, "/**", (route) => route.abort("connectionrefused"));
 
     await page.goto("/");
 
     // DaemonOfflineBanner should appear once loading resolves
     await expect(
-      page.getByText(/daemon offline/i)
+      page.getByText(/cannot reach the grimoire daemon/i)
     ).toBeVisible({ timeout: 15_000 });
   });
 });

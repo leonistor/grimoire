@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import type {
   BookmarkDto,
   HealthResponseDto,
@@ -6,6 +7,38 @@ import type {
 } from "../daemon/src/api/types";
 
 export const BASE = "http://127.0.0.1:3210";
+
+type DaemonRouteHandler = Parameters<Page["route"]>[1];
+
+/**
+ * The dev app can resolve the daemon to either loopback spelling depending on
+ * how Vite was started. Register hand-written mocks on both so a CI runner and
+ * a local machine observe the same daemon, regardless of `localhost` vs `127.0.0.1`.
+ */
+export async function mockDaemonRoute(
+  page: Page,
+  path: string,
+  handler: DaemonRouteHandler
+): Promise<void> {
+  await page.route(`${BASE}${path}`, handler);
+  await page.route(`http://localhost:3210${path}`, handler);
+}
+
+/** The app probes auth status on every boot; hand-written mocks must include it. */
+export async function mockAuthStatus(page: Page): Promise<void> {
+  await mockDaemonRoute(page, "/auth/status", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          required: false,
+          authenticated: true,
+          passkey_configured: false,
+          enrollment_required: false,
+        },
+      },
+    })
+  );
+}
 
 export function makeApiBookmark(overrides: Partial<BookmarkDto> = {}): BookmarkDto {
   return {

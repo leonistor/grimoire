@@ -7,24 +7,15 @@ import type { UIBookmark } from "@/hooks/use-bookmarks";
 import type React from "react";
 import * as api from "@/lib/api";
 
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: () => false,
-}));
-
-vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => (
-    open ? <div>{children}</div> : null
-  ),
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-}));
-
+// The single sheet replaces the old Dialog; a keyboard-safe stand-in avoids
+// vaul's gesture layer, which jsdom cannot emulate.
 vi.mock("@/components/ui/drawer", () => ({
   Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) => (
     open ? <div>{children}</div> : null
   ),
-  DrawerContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DrawerContent: ({ children }: { children: React.ReactNode }) => (
+    <div role="dialog">{children}</div>
+  ),
   DrawerHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DrawerTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
@@ -86,6 +77,8 @@ function renderWithQueryClient(ui: React.ReactElement) {
 describe("BookmarkDetail", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // No test talks to the daemon; the detail query only checks loading/render paths.
+    vi.spyOn(api, "getBookmark").mockReturnValue(new Promise(() => undefined) as never);
   });
 
   it("loads the detail endpoint while open and passes extracted content to the detail body", async () => {
@@ -196,6 +189,70 @@ describe("BookmarkDetail", () => {
     await user.click(confirmButton!);
 
     expect(onUpdateField).toHaveBeenCalledWith("bm-1", "title", "Renamed Article");
+  });
+
+  it("calls onUpdateField when the URL is edited and confirmed", async () => {
+    const user = userEvent.setup();
+    const onUpdateField = vi.fn();
+    const getBookmarkMock = vi.spyOn(api, "getBookmark") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    getBookmarkMock.mockResolvedValue({ data: { content: null } });
+
+    renderWithQueryClient(
+      <BookmarkDetail
+        bookmark={makeBookmark()}
+        open
+        onOpenChange={vi.fn()}
+        onUpdateTags={vi.fn()}
+        onUpdateCategory={vi.fn()}
+        onUpdateField={onUpdateField}
+        onUpdateNotes={vi.fn()}
+        relatedBookmarks={[]}
+        onSelectRelated={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit bookmark URL" }));
+    const input = screen.getByRole("textbox", { name: "Bookmark URL" });
+    expect(input).toHaveValue("https://example.com/article");
+    await user.clear(input);
+    await user.type(input, "https://facetypes.xyz/sans-serif/");
+    await user.click(screen.getByRole("button", { name: "Save URL" }));
+
+    expect(onUpdateField).toHaveBeenCalledWith("bm-1", "url", "https://facetypes.xyz/sans-serif/");
+  });
+
+  it("refuses to save an invalid URL", async () => {
+    const user = userEvent.setup();
+    const onUpdateField = vi.fn();
+    const getBookmarkMock = vi.spyOn(api, "getBookmark") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    getBookmarkMock.mockResolvedValue({ data: { content: null } });
+
+    renderWithQueryClient(
+      <BookmarkDetail
+        bookmark={makeBookmark()}
+        open
+        onOpenChange={vi.fn()}
+        onUpdateTags={vi.fn()}
+        onUpdateCategory={vi.fn()}
+        onUpdateField={onUpdateField}
+        onUpdateNotes={vi.fn()}
+        relatedBookmarks={[]}
+        onSelectRelated={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit bookmark URL" }));
+    const input = screen.getByRole("textbox", { name: "Bookmark URL" });
+    await user.clear(input);
+    await user.type(input, "not a url");
+    expect(screen.getByRole("button", { name: "Save URL" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancel URL edit" }));
+
+    expect(onUpdateField).not.toHaveBeenCalled();
   });
 
   it("exposes the title editor to keyboard and assistive-technology users", async () => {

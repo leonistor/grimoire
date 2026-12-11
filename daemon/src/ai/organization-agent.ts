@@ -35,6 +35,12 @@ const CATEGORY_MERGE_THRESHOLD = 0.88;
 /** Confidence at or above which a category merge is applied without review. */
 const AUTO_APPLY_THRESHOLD = 0.9;
 
+/** Below this confidence a merge pair is not worth a review card. */
+const MERGE_SUGGESTION_MIN_CONFIDENCE = 0.75;
+
+/** Cap on reviewable merge cards added by one agent run. */
+const MAX_MERGE_SUGGESTIONS_PER_RUN = 5;
+
 /** Minimum library size before any analysis runs (cold-start guard). */
 const MIN_BOOKMARKS = 20;
 
@@ -233,60 +239,83 @@ export class OrganizationAgent {
     const catIds = [...embMap.keys()];
     const mergedIds = new Set<string>();
     let found = 0;
+    let suggested = 0;
+
+    interface MergeCandidate {
+      idA: string;
+      idB: string;
+      similarity: number;
+      confidence: number;
+    }
+    const candidates: MergeCandidate[] = [];
 
     for (let i = 0; i < catIds.length; i++) {
-      if (mergedIds.has(catIds[i])) continue;
       for (let j = i + 1; j < catIds.length; j++) {
-        if (mergedIds.has(catIds[j])) continue;
         const idA = catIds[i];
         const idB = catIds[j];
         const sim = cosineSimilarity(embMap.get(idA)!, embMap.get(idB)!);
         if (sim < CATEGORY_MERGE_THRESHOLD) continue;
 
-        const catA = categories.find((c) => c.id === idA)!;
-        const catB = categories.find((c) => c.id === idB)!;
-        const value = `Consider merging "${catA.name}" and "${catB.name}" — their bookmarks are very similar`;
-
-        // Any earlier suggestion for this pair (pending, accepted or rejected, in
-        // either order) is final: do not re-suggest or auto-merge it.
+        // Any earlier suggestion for this pair (pending, accepted or rejected,
+        // in either order) is final: do not re-suggest or auto-merge it.
         if (this.suggRepo.hasCategoryMergePair(idA, idB)) continue;
 
-        const confidence = Math.min((sim - CATEGORY_MERGE_THRESHOLD) / (1 - CATEGORY_MERGE_THRESHOLD), 1.0);
-        found++;
-
-        if (confidence >= AUTO_APPLY_THRESHOLD) {
-          // High-confidence: auto-merge catB into catA and record to timeline atomically.
-          this.db.transaction(() => {
-            this.db.run(
-              "UPDATE bookmarks SET category_id = ? WHERE category_id = ? AND is_trashed = 0",
-              [idA, idB]
-            );
-            this.categoryRepo.delete(idB);
-            this.timelineRepo.insert(
-              "category_merged",
-              `Auto-merged "${catB.name}" into "${catA.name}"`,
-              { targetCategoryId: idA, sourceCategoryId: idB, targetName: catA.name, sourceName: catB.name, similarity: sim },
-              "agent"
-            );
-          })();
-
-          mergedIds.add(idB);
-          log.info("OrganizationAgent: auto-merged categories", {
-            target: catA.name, source: catB.name, sim,
-          });
-          break; // stop inner loop — idA has absorbed idB; move to next idA
-        } else {
-          this.suggRepo.insert(
-            "merge_categories",
-            value,
-            { categoryIdA: idA, categoryIdB: idB, similarity: sim },
-            confidence
-          );
-        }
+        const confidence = Math.min(
+          (sim - CATEGORY_MERGE_THRESHOLD) / (1 - CATEGORY_MERGE_THRESHOLD),
+          1.0
+        );
+        candidates.push({ idA, idB, similarity: sim, confidence });
       }
     }
 
-    log.info("OrganizationAgent: category merge detection done", { found });
+    // Highest-confidence pairs are considered first, so the per-run cap keeps
+    // the useful cards rather than whichever pairs happened to be iterated first.
+    candidates.sort((a, b) => b.confidence - a.confidence);
+
+    for (const candidate of candidates) {
+      if (mergedIds.has(candidate.idA) || mergedIds.has(candidate.idB)) continue;
+      found++;
+
+      const catA = categories.find((c) => c.id === candidate.idA)!;
+      const catB = categories.find((c) => c.id === candidate.idB)!;
+
+      if (candidate.confidence >= AUTO_APPLY_THRESHOLD) {
+        // High-confidence: auto-merge catB into catA and record to timeline atomically.
+        this.db.transaction(() => {
+          this.db.run(
+            "UPDATE bookmarks SET category_id = ? WHERE category_id = ? AND is_trashed = 0",
+            [candidate.idA, candidate.idB]
+          );
+          this.categoryRepo.delete(candidate.idB);
+          this.timelineRepo.insert(
+            "category_merged",
+            `Auto-merged "${catB.name}" into "${catA.name}"`,
+            { targetCategoryId: candidate.idA, sourceCategoryId: candidate.idB, targetName: catA.name, sourceName: catB.name, similarity: candidate.similarity },
+            "agent"
+          );
+        })();
+
+        mergedIds.add(candidate.idB);
+        log.info("OrganizationAgent: auto-merged categories", {
+          target: catA.name, source: catB.name, sim: candidate.similarity,
+        });
+        continue;
+      }
+
+      if (candidate.confidence < MERGE_SUGGESTION_MIN_CONFIDENCE) continue;
+      if (suggested >= MAX_MERGE_SUGGESTIONS_PER_RUN) continue;
+
+      this.suggRepo.insert(
+        "merge_categories",
+        `Consider merging "${catA.name}" and "${catB.name}" — their bookmarks are very similar`,
+        { categoryIdA: candidate.idA, categoryIdB: candidate.idB, similarity: candidate.similarity },
+        candidate.confidence
+      );
+      suggested++;
+    }
+
+    log.info("OrganizationAgent: category merge detection done", { found, suggested });
+
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────

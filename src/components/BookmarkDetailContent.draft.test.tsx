@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
 import { BookmarkDetailContent } from "./BookmarkDetailContent";
 import type { UIBookmark } from "@/hooks/use-bookmarks";
+import * as api from "@/lib/api";
+import type React from "react";
 
 vi.mock("./PipelineRecoveryPanel", () => ({ PipelineRecoveryPanel: () => null }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
@@ -18,6 +21,11 @@ function bookmark(notes: string | null = null): UIBookmark {
   };
 }
 
+function render(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
 function renderContent(bm: UIBookmark, onUpdateNotes = vi.fn()) {
   return render(
     <BookmarkDetailContent bookmark={bm} onUpdateTags={vi.fn()} onUpdateCategory={vi.fn()} onUpdateNotes={onUpdateNotes} relatedBookmarks={[]} onSelectRelated={vi.fn()} />,
@@ -25,7 +33,17 @@ function renderContent(bm: UIBookmark, onUpdateNotes = vi.fn()) {
 }
 
 describe("BookmarkDetailContent notes draft", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    window.localStorage.clear();
+    const listCategories = vi.spyOn(api, "listCategories") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    listCategories.mockResolvedValue({ data: [] });
+    const createCategory = vi.spyOn(api, "createCategory") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    createCategory.mockResolvedValue({ data: { id: "cat-new", name: "New" } });
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it("autosaves an in-progress notes edit and restores it with a notice", async () => {

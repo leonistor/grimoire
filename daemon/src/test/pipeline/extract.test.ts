@@ -49,6 +49,11 @@ describe("extractWithReadability", () => {
     expect(result.title).toBe("OG Article Title");
   });
 
+  it("extracts the meta description for the summary gate", () => {
+    const result = extractWithReadability(FULL_HTML, FULL_HTML);
+    expect(result.description).toBe("A short description.");
+  });
+
   it("falls back to <title> when og:title absent", () => {
     const html = `<html><head><title>Fallback Title</title></head><body><p>Content</p></body></html>`;
     const result = extractWithReadability(html, html);

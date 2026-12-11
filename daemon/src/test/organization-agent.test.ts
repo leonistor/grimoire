@@ -97,6 +97,55 @@ describe("OrganizationAgent", () => {
     expect(removals).toHaveLength(0);
   });
 
+  it("does not queue low-confidence category merge pairs", async () => {
+    const { settingsManager } = await import("../settings.js");
+    const { OrganizationAgent } = await import("../ai/organization-agent.js");
+    const { CategoryRepository } = await import("../db/category-repository.js");
+    settingsManager.write({
+      ai: { embeddings: { provider: "ollama", model: "test-model" } },
+    } as Partial<Settings>);
+
+    const db = makeTestDb();
+    const bookmarks = new BookmarkRepository(db);
+    const embeddings = new EmbeddingRepository(db);
+    const categories = new CategoryRepository(db);
+    const catA = categories.create("Alpha");
+    const catB = categories.create("Beta");
+
+    // Similarity 0.92 maps to confidence ~0.33, well below the review threshold.
+    const vecA = [1, 0, ...new Array<number>(62).fill(0)];
+    const similarity = 0.92;
+    const vecB = [
+      similarity,
+      Math.sqrt(1 - similarity * similarity),
+      ...new Array<number>(62).fill(0),
+    ];
+    for (let index = 0; index < 3; index += 1) {
+      const a = bookmarks.create(`https://a-${index}.example.com`, `A ${index}`);
+      db.run("UPDATE bookmarks SET category_id = ? WHERE id = ?", [catA.id, a.id]);
+      embeddings.upsert(a.id, "test-model", vecA);
+      const b = bookmarks.create(`https://b-${index}.example.com`, `B ${index}`);
+      db.run("UPDATE bookmarks SET category_id = ? WHERE id = ?", [catB.id, b.id]);
+      embeddings.upsert(b.id, "test-model", vecB);
+    }
+    for (let index = 0; index < 14; index += 1) {
+      const filler = bookmarks.create(
+        `https://filler-${index}.example.com`,
+        `Filler ${index}`
+      );
+      embeddings.upsert(filler.id, "test-model", fillerVector(index));
+    }
+
+    await new OrganizationAgent(db).run();
+
+    const merges = db
+      .query<{ count: number }, []>(
+        "SELECT COUNT(*) AS count FROM agent_suggestions WHERE type = 'merge_categories'"
+      )
+      .get()?.count ?? 0;
+    expect(merges).toBe(0);
+  });
+
   it("does not suggest a pair again once it was reviewed, in either order", async () => {
     const { db, older, newer, agent } = await seedDuplicatePair();
     const suggestions = new SuggestionRepository(db);

@@ -1266,6 +1266,11 @@
           "maxLength": 2000,
           "nullable": true
         },
+        "url": {
+          "type": "string",
+          "description": "Replacement http(s) URL; re-ingests the bookmark",
+          "maxLength": 2048
+        },
         "category_id": {
           "type": "string",
           "description": "Category ID, or null to clear",
@@ -2924,7 +2929,7 @@
         },
         "folders": {
           "type": "array",
-          "description": "Detected Netscape folder paths",
+          "description": "Detected folder paths from the imported file",
           "items": {
             "type": "array",
             "description": "Folder path",
@@ -3245,7 +3250,7 @@
         },
         "folders": {
           "type": "integer",
-          "description": "Parsed Netscape folder count",
+          "description": "Parsed folder count",
           "minimum": 0
         },
         "warnings": {
@@ -3323,7 +3328,7 @@
         },
         "folders": {
           "type": "integer",
-          "description": "Total parsed Netscape folders",
+          "description": "Total parsed folders",
           "minimum": 0
         },
         "categoriesCreated": {
@@ -7677,6 +7682,13 @@
             "ref": "ProblemDetails"
           }
         },
+        "409": {
+          "description": "Replacement URL is already saved on another bookmark",
+          "contentType": "application/problem+json",
+          "schema": {
+            "ref": "ProblemDetails"
+          }
+        },
         "413": {
           "description": "Request body exceeds the 640 KiB bookmark JSON limit",
           "contentType": "application/json",
@@ -7685,7 +7697,7 @@
           }
         },
         "422": {
-          "description": "Invalid patch field or unknown category_id",
+          "description": "Invalid patch field, invalid URL or unknown category_id",
           "contentType": "application/problem+json",
           "schema": {
             "ref": "ProblemDetails"
@@ -8918,7 +8930,7 @@
       "method": "POST",
       "path": "/import/preview",
       "tag": "Import",
-      "summary": "Preview a Netscape HTML bookmark export without mutating library data.",
+      "summary": "Preview a bookmark export (Netscape HTML or plain text/Markdown) without mutating library data.",
       "request": {
         "body": {
           "contentType": "multipart/form-data",
@@ -8928,7 +8940,7 @@
             "properties": {
               "file": {
                 "type": "string",
-                "description": "HTML bookmark export file"
+                "description": "Bookmark export file (.html, .md or .txt)"
               },
               "duplicatePolicy": {
                 "type": "string",
@@ -8985,7 +8997,7 @@
       },
       "examples": [
         {
-          "title": "Preview Netscape bookmarks",
+          "title": "Preview bookmarks",
           "request": "curl -X POST http://127.0.0.1:3210/import/preview \\\n  -F file=@bookmarks.html \\\n  -F 'duplicatePolicy={\"active\":\"merge\",\"archived\":\"restore_merge\",\"trashed\":\"skip\"}' \\\n  -F 'remapping={\"folders\":[{\"sourcePath\":[\"Research\"],\"action\":\"existing\",\"categoryId\":\"cat_research\"}],\"tags\":[{\"sourceTag\":\"sqlite\",\"action\":\"renamed\",\"targetName\":\"database\"}]}'",
           "response": {
             "status": 200,
@@ -9093,7 +9105,7 @@
       "method": "POST",
       "path": "/import",
       "tag": "Import",
-      "summary": "Import a Netscape HTML bookmark export.",
+      "summary": "Import a bookmark export (Netscape HTML or plain text/Markdown).",
       "request": {
         "body": {
           "contentType": "multipart/form-data",
@@ -9103,7 +9115,7 @@
             "properties": {
               "file": {
                 "type": "string",
-                "description": "HTML bookmark export file"
+                "description": "Bookmark export file (.html, .md or .txt)"
               },
               "duplicatePolicy": {
                 "type": "string",
@@ -9160,7 +9172,7 @@
       },
       "examples": [
         {
-          "title": "Import Netscape bookmarks",
+          "title": "Import bookmarks",
           "request": "curl -X POST http://127.0.0.1:3210/import \\\n  -F file=@bookmarks.html \\\n  -F 'remapping={\"folders\":[{\"sourcePath\":[\"Research\"],\"action\":\"existing\",\"categoryId\":\"cat_research\"}],\"tags\":[{\"sourceTag\":\"sqlite\",\"action\":\"renamed\",\"targetName\":\"database\"}]}'",
           "response": {
             "status": 200,

@@ -3385,6 +3385,8 @@ describe("v0.5 migration dirty user-data cases", () => {
         summary: "legacydescmergefts llmsummarymergefts token",
         tags: "",
         content: "legacy body markdown",
+        url: "",
+        domain: "",
       });
 
       await migrateLegacyV05Source(

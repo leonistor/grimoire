@@ -25,6 +25,6 @@
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --dur-long: 420ms;
-  --radius-control: 0.5rem;
-  --radius-surface: 0.625rem;
+  --radius-control: 0;
+  --radius-surface: 0;
 }

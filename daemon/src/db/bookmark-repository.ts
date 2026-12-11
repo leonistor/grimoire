@@ -377,11 +377,13 @@ export class BookmarkRepository {
     };
   }
 
-  /** Partial update: title, tags, category_id, is_pinned, read_later, is_archived, read_at, notes. */
+  /** Partial update: title, url, tags, category_id, is_pinned, read_later, is_archived, read_at, notes. */
   update(
     id: string,
     patch: {
       title?: string | null;
+      url?: string;
+      domain?: string;
       category_id?: string | null;
       tags?: string[];
       is_pinned?: 0 | 1;
@@ -397,6 +399,14 @@ export class BookmarkRepository {
     if ("title" in patch) {
       sets.push("title = ?");
       params.push(patch.title ?? null);
+    }
+    if ("url" in patch) {
+      sets.push("url = ?");
+      params.push(patch.url!);
+    }
+    if ("domain" in patch) {
+      sets.push("domain = ?");
+      params.push(patch.domain!);
     }
     if ("category_id" in patch) {
       sets.push("category_id = ?");

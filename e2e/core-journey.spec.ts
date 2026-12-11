@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { BASE, makeApiBookmark, makeHealthResponse, makeSettingsResponse } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 
 // ─── Shared fixture data ───────────────────────────────────────────────────────
 
@@ -23,39 +24,40 @@ function paginatedBookmarks(url: string, rows: unknown[]) {
 
 async function setupDaemonMocks(page: Page, bookmarks: unknown[] = []) {
   // Health
-  await page.route(`${BASE}/health`, (route) =>
+  await mockAuthStatus(page);
+  await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({ json: makeHealthResponse() })
   );
 
   // Categories
-  await page.route(`${BASE}/categories`, (route) =>
+  await mockDaemonRoute(page, "/categories", (route) =>
     route.fulfill({ json: { data: [] } })
   );
 
   // Domains
-  await page.route(`${BASE}/domains**`, (route) =>
+  await mockDaemonRoute(page, "/domains**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
 
   // Tags
-  await page.route(`${BASE}/tags**`, (route) =>
+  await mockDaemonRoute(page, "/tags**", (route) =>
     route.fulfill({ json: { data: [] } })
   );
 
   // Suggestions
-  await page.route(`${BASE}/suggestions**`, (route) =>
+  await mockDaemonRoute(page, "/suggestions**", (route) =>
     route.fulfill({ json: { data: [], meta: { pending: 0, total: 0 } } })
   );
 
   // Settings
-  await page.route(`${BASE}/settings`, (route) =>
+  await mockDaemonRoute(page, "/settings", (route) =>
     route.fulfill({
       json: makeSettingsResponse("none"),
     })
   );
 
   // Bookmark list
-  await page.route(`${BASE}/bookmarks**`, async (route) => {
+  await mockDaemonRoute(page, "/bookmarks**", async (route) => {
     const method = route.request().method();
     if (method === "GET") {
       return route.fulfill({ json: paginatedBookmarks(route.request().url(), bookmarks) });
@@ -70,7 +72,7 @@ async function setupDaemonMocks(page: Page, bookmarks: unknown[] = []) {
   });
 
   // Pipeline status
-  await page.route(`${BASE}/bookmarks/*/status`, (route) =>
+  await mockDaemonRoute(page, "/bookmarks/*/status", (route) =>
     route.fulfill({
       json: {
         data: {
@@ -132,7 +134,7 @@ test.describe("Core bookmark journey", () => {
     await setupDaemonMocks(page, bookmarks);
 
     // After POST, list re-fetches — update mock to return the created bookmark
-    await page.route(`${BASE}/bookmarks**`, async (route: Route) => {
+    await mockDaemonRoute(page, "/bookmarks**", async (route: Route) => {
       const method = route.request().method();
       const url = route.request().url();
 
@@ -173,10 +175,10 @@ test.describe("Core bookmark journey", () => {
     const bm = makeApiBookmark();
     await setupDaemonMocks(page, [bm]);
 
-    await page.route(`${BASE}/bookmarks/bm-test-1`, (route) =>
+    await mockDaemonRoute(page, "/bookmarks/bm-test-1", (route) =>
       route.fulfill({ json: { data: { ...bm, content: null } } })
     );
-    await page.route(`${BASE}/bookmarks/bm-test-1/related**`, (route) =>
+    await mockDaemonRoute(page, "/bookmarks/bm-test-1/related**", (route) =>
       route.fulfill({ json: { data: [] } })
     );
 
@@ -195,7 +197,7 @@ test.describe("Core bookmark journey", () => {
     await setupDaemonMocks(page, bookmarks);
 
     // PATCH to archive
-    await page.route(`${BASE}/bookmarks/bm-test-1`, async (route) => {
+    await mockDaemonRoute(page, "/bookmarks/bm-test-1", async (route) => {
       if (route.request().method() === "PUT") {
         bookmarks.splice(0, bookmarks.length); // remove from list
         return route.fulfill({ json: { data: { ...bm, is_archived: 1 } } });
@@ -215,24 +217,25 @@ test.describe("Core bookmark journey", () => {
 
   test("archive page shows archived bookmarks", async ({ page }) => {
     const archivedBm = makeApiBookmark({ is_archived: 1 });
+    await mockAuthStatus(page);
 
     // Archive page fetches with is_archived=1
-    await page.route(`${BASE}/bookmarks**`, (route) => {
+    await mockDaemonRoute(page, "/bookmarks**", (route) => {
       const url = route.request().url();
       if (url.includes("is_archived=1") || url.includes("archive")) {
         return route.fulfill({ json: { data: [archivedBm] } });
       }
       return route.fulfill({ json: paginatedBookmarks(route.request().url(), []) });
     });
-    await page.route(`${BASE}/health`, (route) =>
+    await mockDaemonRoute(page, "/health", (route) =>
       route.fulfill({ json: makeHealthResponse() })
     );
-    await page.route(`${BASE}/categories`, (route) => route.fulfill({ json: { data: [] } }));
-    await page.route(`${BASE}/domains**`, (route) => route.fulfill({ json: { data: [] } }));
-    await page.route(`${BASE}/suggestions**`, (route) =>
+    await mockDaemonRoute(page, "/categories", (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/domains**", (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/suggestions**", (route) =>
       route.fulfill({ json: { data: [], meta: { pending: 0, total: 0 } } })
     );
-    await page.route(`${BASE}/tags**`, (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/tags**", (route) => route.fulfill({ json: { data: [] } }));
 
     await page.goto("/archive");
     await expect(page.getByText("Introduction | Playwright")).toBeVisible({ timeout: 5_000 });
@@ -240,20 +243,21 @@ test.describe("Core bookmark journey", () => {
 
   test("trash page shows trashed bookmarks", async ({ page }) => {
     const trashedBm = makeApiBookmark({ is_trashed: 1, trashed_at: new Date().toISOString() });
+    await mockAuthStatus(page);
 
-    await page.route(`${BASE}/trash`, (route) =>
+    await mockDaemonRoute(page, "/trash", (route) =>
       route.fulfill({ json: { data: [trashedBm] } })
     );
-    await page.route(`${BASE}/health`, (route) =>
+    await mockDaemonRoute(page, "/health", (route) =>
       route.fulfill({ json: makeHealthResponse() })
     );
-    await page.route(`${BASE}/categories`, (route) => route.fulfill({ json: { data: [] } }));
-    await page.route(`${BASE}/domains**`, (route) => route.fulfill({ json: { data: [] } }));
-    await page.route(`${BASE}/suggestions**`, (route) =>
+    await mockDaemonRoute(page, "/categories", (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/domains**", (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/suggestions**", (route) =>
       route.fulfill({ json: { data: [], meta: { pending: 0, total: 0 } } })
     );
-    await page.route(`${BASE}/tags**`, (route) => route.fulfill({ json: { data: [] } }));
-    await page.route(`${BASE}/bookmarks**`, (route) =>
+    await mockDaemonRoute(page, "/tags**", (route) => route.fulfill({ json: { data: [] } }));
+    await mockDaemonRoute(page, "/bookmarks**", (route) =>
       route.fulfill({ json: { data: [], pagination: { total: 0, limit: 200, offset: 0, has_more: false } } })
     );
 

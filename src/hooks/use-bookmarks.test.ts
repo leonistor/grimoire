@@ -950,15 +950,17 @@ describe("useBookmarks — bookmark mutation patches", () => {
     await waitFor(() => expect(mockedUpdateBookmark).toHaveBeenLastCalledWith("bm-1", { notes: null }));
   });
 
-  it("does not send unsupported URL or summary edits to the daemon", async () => {
+  it("sends URL edits through the API client but leaves summary edits unsupported", async () => {
     mockedListBookmarks.mockResolvedValue(bookmarkListResponse([makeApiBookmark({ id: "bm-1" })]));
     const { result } = renderHook(() => useBookmarks(), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false), { timeout: 3000 });
 
     await act(async () => { await result.current.updateBookmarkField("bm-1", "url", "https://example.com/new"); });
+    await waitFor(() => expect(mockedUpdateBookmark).toHaveBeenLastCalledWith("bm-1", { url: "https://example.com/new" }));
+
     await act(async () => { await result.current.updateBookmarkField("bm-1", "summary", "new summary"); });
 
-    expect(mockedUpdateBookmark).not.toHaveBeenCalled();
+    expect(mockedUpdateBookmark).not.toHaveBeenCalledWith("bm-1", { summary: "new summary" });
   });
 
   it("refreshes category and library aggregates after bookmark category and tag changes", async () => {

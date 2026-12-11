@@ -30,4 +30,11 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | [diagnostics.md](./diagnostics.md) | Diagnostics surface |
 | [api-contract.json](./api-contract.json) | API contract source of truth |
 
+## Research notes
+
+| Note | What it covers |
+| --- | --- |
+| [Bug and feature review, 2026-12-10](./research/bug-feature-review-2026-12-10.md) | Prioritised findings on search, tags, summaries, media and UI |
+| [Docs review, 2026-12-10](./research/docs-review-2026-12-10.md) | Adversarial claim audit of the devdocs and its limits |
+
 Repo-root references: [API.md](../API.md), [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -427,8 +427,8 @@ function rebuildBookmarkFts(db: Database, bookmarkId: string): void {
     )
     .get(bookmarkId);
   const row = db
-    .query<{ title: string | null; description: string | null }, [string]>(
-      "SELECT title, description FROM bookmarks WHERE id = ?"
+    .query<{ title: string | null; description: string | null; url: string | null; domain: string | null }, [string]>(
+      "SELECT title, description, url, domain FROM bookmarks WHERE id = ?"
     )
     .get(bookmarkId);
   const tags =
@@ -445,6 +445,8 @@ function rebuildBookmarkFts(db: Database, bookmarkId: string): void {
     summary: ftsSummary,
     tags,
     content: contentRow?.markdown ?? "",
+    url: row?.url ?? "",
+    domain: row?.domain ?? "",
   });
 }
 

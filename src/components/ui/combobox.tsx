@@ -30,6 +30,12 @@ interface ComboboxProps {
   emptyText?: string;
   /** Allow selecting a value not present in `items` (typed by the user). */
   allowCustom?: boolean;
+  /** Label for the custom entry, e.g. `Create new category “{query}”`. */
+  customOptionLabel?: (query: string) => string;
+  /** Mark trigger and popover so an enclosing dialog/sheet keeps open on Escape. */
+  inlineEditor?: boolean;
+  /** Called when Escape is pressed inside the popover, before it closes. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -51,6 +57,9 @@ export function Combobox({
   searchPlaceholder = "Search…",
   emptyText = "No results found",
   allowCustom = false,
+  customOptionLabel,
+  inlineEditor = false,
+  onEscapeKeyDown,
   loading = false,
   error = null,
   onRetry,
@@ -71,7 +80,13 @@ export function Combobox({
       )
     : items;
   const customMatch =
-    trimmedQuery && !items.some((item) => item.value.toLowerCase() === trimmedLower);
+    trimmedQuery &&
+    !items.some(
+      (item) =>
+        item.value.toLowerCase() === trimmedLower ||
+        item.label.toLowerCase() === trimmedLower
+    );
+  const inlineEditorProps = inlineEditor ? { "data-escape-cancels-edit": "" } : {};
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -83,6 +98,7 @@ export function Combobox({
           aria-label={ariaLabel}
           aria-expanded={open}
           disabled={disabled}
+          {...inlineEditorProps}
           className={cn("h-8 w-full justify-between px-3 text-sm font-normal", className)}
         >
           <span className="truncate font-mono text-xs">
@@ -95,7 +111,12 @@ export function Combobox({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+      <PopoverContent
+        align="start"
+        className="w-[min(24rem,calc(100vw-2rem))] p-0"
+        onEscapeKeyDown={onEscapeKeyDown}
+        {...inlineEditorProps}
+      >
         <Command shouldFilter={false}>
           <div className="flex items-center border-b px-3">
             <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -140,7 +161,7 @@ export function Combobox({
                         setOpen(false);
                       }}
                     >
-                      Use “{trimmedQuery}”
+                      {customOptionLabel ? customOptionLabel(trimmedQuery) : `Use “${trimmedQuery}”`}
                     </CommandItem>
                   </CommandGroup>
                 )}
