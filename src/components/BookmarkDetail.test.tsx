@@ -7,24 +7,15 @@ import type { UIBookmark } from "@/hooks/use-bookmarks";
 import type React from "react";
 import * as api from "@/lib/api";
 
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: () => false,
-}));
-
-vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => (
-    open ? <div>{children}</div> : null
-  ),
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-}));
-
+// The single sheet replaces the old Dialog; a keyboard-safe stand-in avoids
+// vaul's gesture layer, which jsdom cannot emulate.
 vi.mock("@/components/ui/drawer", () => ({
   Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) => (
     open ? <div>{children}</div> : null
   ),
-  DrawerContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DrawerContent: ({ children }: { children: React.ReactNode }) => (
+    <div role="dialog">{children}</div>
+  ),
   DrawerHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DrawerTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }));
@@ -86,6 +77,8 @@ function renderWithQueryClient(ui: React.ReactElement) {
 describe("BookmarkDetail", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // No test talks to the daemon; the detail query only checks loading/render paths.
+    vi.spyOn(api, "getBookmark").mockReturnValue(new Promise(() => undefined) as never);
   });
 
   it("loads the detail endpoint while open and passes extracted content to the detail body", async () => {

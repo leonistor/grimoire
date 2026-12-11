@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDraftAutosave } from "@/hooks/use-draft-autosave";
 import { clearDraft, editDraftKey, isStringDraft, loadDraft } from "@/lib/draft-storage";
-import { UIBookmark as Bookmark } from "@/hooks/use-bookmarks";
+import { createCategory, listCategories, type ApiCategory } from "@/lib/api";
+import { bookmarkKeys, UIBookmark as Bookmark } from "@/hooks/use-bookmarks";
+import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { PipelineRecoveryPanel } from "./PipelineRecoveryPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +53,22 @@ function formatSafeDate(value: string, pattern: string): string {
   return format(date, pattern);
 }
 
+// cmdk cannot select an item whose value is the empty string, so the clear option
+// uses a sentinel and only the callback sees the empty id for Uncategorized.
+const UNCATEGORIZED_VALUE = "__uncategorized__";
+
+// Same shape as the import remapping options: leaf label carries its full path so
+// a 3-level vocabulary stays unambiguous in a flat combobox list.
+function flattenCategoryOptions(categories: ApiCategory[], prefix: string[] = []): ComboboxItem[] {
+  return categories.flatMap((category) => {
+    const path = [...prefix, category.name];
+    return [
+      { value: category.id, label: path.join(" / ") },
+      ...flattenCategoryOptions(category.children ?? [], path),
+    ];
+  });
+}
+
 export function BookmarkDetailContent({
   bookmark,
   onUpdateTags,
@@ -68,6 +87,25 @@ export function BookmarkDetailContent({
   const [tagInput, setTagInput] = useState("");
   const [editingCategory, setEditingCategory] = useState(false);
   const [categoryInput, setCategoryInput] = useState("");
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const queryClient = useQueryClient();
+  const categoriesQuery = useQuery({
+    queryKey: bookmarkKeys.categories,
+    queryFn: async () => {
+      const res = await listCategories();
+      return res.data as unknown as ApiCategory[];
+    },
+    staleTime: 30_000,
+  });
+  const categoryItems = useMemo<ComboboxItem[]>(() => {
+    const options = [{ value: UNCATEGORIZED_VALUE, label: "Uncategorized" }, ...flattenCategoryOptions(categoriesQuery.data ?? [])];
+    // Keep the current value selectable while the category tree is still loading.
+    if (bookmark.category_id && !options.some((item) => item.value === bookmark.category_id)) {
+      options.push({ value: bookmark.category_id, label: bookmark.category });
+    }
+    return options;
+  }, [categoriesQuery.data, bookmark.category_id, bookmark.category]);
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesInput, setNotesInput] = useState("");
   const [notesRestored, setNotesRestored] = useState(false);
@@ -165,27 +203,59 @@ export function BookmarkDetailContent({
     onUpdateTags(bookmark.id, bookmark.tags.filter((t) => t !== tag));
   };
 
-  // Tracks the open category editor synchronously: a blur that follows Escape (or a
-  // second Enter) in the same tick must not save, and state would still read "editing".
+  // Tracks the open category editor synchronously: a second selection after Escape
+  // in the same tick must not save, and state would still read "editing".
   const categoryEditOpen = useRef(false);
   const openCategoryEditor = () => {
-    setCategoryInput(bookmark.category);
+    const currentValue = bookmark.category_id ?? UNCATEGORIZED_VALUE;
+    const currentLabel = categoryItems.find((item) => item.value === currentValue)?.label;
+    const byName = categoryItems.find((item) => item.value && item.label.split(" / ").pop() === bookmark.category);
+    setCategoryInput(currentLabel ? currentValue : (byName?.value ?? UNCATEGORIZED_VALUE));
     categoryEditOpen.current = true;
     setEditingCategory(true);
   };
   const cancelCategoryEdit = () => {
     categoryEditOpen.current = false;
     setEditingCategory(false);
+    setCreatingCategory(false);
   };
 
-  const handleCategorySubmit = () => {
+  // Selecting a known category (or Uncategorized) moves the bookmark immediately.
+  // A typed name that is not in the vocabulary opens an explicit create step instead.
+  const handleCategoryValueChange = (value: string) => {
     if (!editingCategory || !categoryEditOpen.current) return;
-    categoryEditOpen.current = false;
-    setEditingCategory(false);
-    const next = categoryInput.trim();
-    // Unchanged: nothing to save. An empty value moves the bookmark to Uncategorized.
-    if (next === bookmark.category || (!next && !bookmark.category_id)) return;
+    const next = value === UNCATEGORIZED_VALUE ? "" : value;
+    if (next !== "" && !categoryItems.some((item) => item.value === next)) {
+      setNewCategoryName(next);
+      setCreatingCategory(true);
+      return;
+    }
+    cancelCategoryEdit();
+    if (next === (bookmark.category_id ?? "")) return;
     void onUpdateCategory(bookmark.id, next);
+  };
+
+  const handleCreateCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    try {
+      const created = await createCategory(name);
+      queryClient.setQueryData<ApiCategory[]>(bookmarkKeys.categories, (current = []) => [
+        ...current,
+        { ...(created.data as unknown as ApiCategory), children: [] },
+      ]);
+      toast({
+        title: "Category created",
+        description: `“${name}” is available. Select it to move this bookmark.`,
+      });
+      cancelCategoryEdit();
+    } catch (error: unknown) {
+      toast({
+        title: "Could not create category",
+        description: error instanceof Error ? error.message : "Unknown error",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleNotesSubmit = () => {
@@ -429,25 +499,66 @@ export function BookmarkDetailContent({
           <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Category</span>
         </div>
         {editingCategory ? (
-          <Input
-            value={categoryInput}
-            onChange={(e) => setCategoryInput(e.target.value)}
-            onBlur={handleCategorySubmit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleCategorySubmit();
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                cancelCategoryEdit();
-              }
-            }}
-            // The detail dialog keeps itself open for Escape pressed in this editor.
-            data-escape-cancels-edit=""
-            aria-label="Category name (empty for Uncategorized)"
-            placeholder="Uncategorized"
-            className="h-7 text-xs w-40"
-            autoFocus
-          />
+          <div className="space-y-2">
+            <Combobox
+              value={categoryInput}
+              onValueChange={handleCategoryValueChange}
+              items={categoryItems}
+              ariaLabel="Category name"
+              placeholder="Uncategorized"
+              searchPlaceholder="Search categories…"
+              emptyText="No categories found"
+              allowCustom
+              customOptionLabel={(query) => `Create new category “${query}”`}
+              inlineEditor
+              onEscapeKeyDown={cancelCategoryEdit}
+              loading={categoriesQuery.isLoading}
+              error={categoriesQuery.isError ? "Could not load categories" : null}
+              onRetry={() => void categoriesQuery.refetch()}
+              className="h-7 w-48 text-xs"
+            />
+            {creatingCategory && (
+              <div className="flex items-center gap-1.5" data-escape-cancels-edit="">
+                <Input
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleCreateCategory();
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      cancelCategoryEdit();
+                    }
+                  }}
+                  aria-label="New category name"
+                  placeholder="New category name"
+                  className="h-7 text-xs w-40"
+                  autoFocus
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
+                  aria-label="Create category"
+                  onClick={() => void handleCreateCategory()}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
+                  aria-label="Cancel category creation"
+                  onClick={cancelCategoryEdit}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            )}
+          </div>
         ) : (
           <button
             type="button"

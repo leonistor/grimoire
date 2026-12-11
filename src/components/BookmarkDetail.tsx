@@ -6,18 +6,11 @@ import { UIBookmark as Bookmark, bookmarkDetailKey } from "@/hooks/use-bookmarks
 import { toast } from "@/hooks/use-toast";
 import { getBookmark } from "@/lib/api";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Drawer,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { BookmarkDetailContent } from "./BookmarkDetailContent";
 import { PipelineBadge } from "./PipelineBadge";
 import { Button } from "@/components/ui/button";
@@ -51,9 +44,9 @@ interface BookmarkDetailProps {
 }
 
 /**
- * Radix handles Escape on the document before the focused field sees it, so an inline
- * editor's Escape would close the whole dialog. Fields marked data-escape-cancels-edit
- * cancel their own edit instead; the dialog stays open.
+ * The sheet handles Escape on the document before the focused field sees it, so an
+ * inline editor's Escape would close the whole sheet. Fields marked
+ * data-escape-cancels-edit cancel their own edit instead; the sheet stays open.
  */
 function keepOpenForInlineEditEscape(event: KeyboardEvent): void {
   const target = event.target;
@@ -79,7 +72,6 @@ export function BookmarkDetail({
   onSelectRelated,
   categories,
 }: BookmarkDetailProps) {
-  const isMobile = useIsMobile();
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState("");
   const [titleRestored, setTitleRestored] = useState(false);
@@ -260,33 +252,20 @@ export function BookmarkDetail({
     />
   );
 
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setEditingTitle(false); }}>
-        <DrawerContent className="max-h-[85vh]" onEscapeKeyDown={keepOpenForInlineEditEscape}>
-          <DrawerHeader className="text-left pb-2">
-            {headerContent}
-            <DrawerTitle className="sr-only">{bookmarkWithDetail.title}</DrawerTitle>
-            {editableTitle}
-          </DrawerHeader>
-          <div className="overflow-y-auto px-4 pb-6">
-            {content}
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-
+  // One sheet at every breakpoint: vaul presents it as a bottom sheet on small
+  // screens and as a bounded, bottom-anchored panel on desktop.
   return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setEditingTitle(false); }}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto" onEscapeKeyDown={keepOpenForInlineEditEscape}>
-        <DialogHeader>
+    <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setEditingTitle(false); }}>
+      <DrawerContent className="max-h-[85vh] sm:mx-auto sm:max-w-2xl" onEscapeKeyDown={keepOpenForInlineEditEscape}>
+        <DrawerHeader className="text-left pb-2">
           {headerContent}
-          <DialogTitle className="sr-only">{bookmarkWithDetail.title}</DialogTitle>
+          <DrawerTitle className="sr-only">{bookmarkWithDetail.title}</DrawerTitle>
           {editableTitle}
-        </DialogHeader>
-        {content}
-      </DialogContent>
-    </Dialog>
+        </DrawerHeader>
+        <div className="overflow-y-auto px-4 pb-6 sm:px-6">
+          {content}
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }

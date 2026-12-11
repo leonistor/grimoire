@@ -1,8 +1,10 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BookmarkDetailContent } from "./BookmarkDetailContent";
 import type { UIBookmark } from "@/hooks/use-bookmarks";
+import * as api from "@/lib/api";
 import type React from "react";
 import type { ComponentProps } from "react";
 
@@ -51,6 +53,32 @@ vi.mock("react-markdown", () => ({
   },
 }));
 
+// ─── Test harness ─────────────────────────────────────────────────────────────
+
+// The category combobox reads the shared categories query, so every render needs
+// a client. Nothing below reaches a provider: category reads/writes are stubbed.
+function render(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
+const categoryTree = [
+  { id: "cat-1", name: "Tech", children: [] },
+  { id: "cat-reading", name: "Reading", children: [{ id: "cat-design", name: "Design", children: [] }] },
+];
+
+beforeEach(() => {
+  // Cast the spies: the generated DTO types are deep enough to trip TS2589.
+  const listCategories = vi.spyOn(api, "listCategories") as unknown as {
+    mockResolvedValue: (value: unknown) => void;
+  };
+  listCategories.mockResolvedValue({ data: categoryTree });
+  const createCategory = vi.spyOn(api, "createCategory") as unknown as {
+    mockResolvedValue: (value: unknown) => void;
+  };
+  createCategory.mockResolvedValue({ data: { id: "cat-new", name: "Science" } });
+});
+
 // ─── Test data ────────────────────────────────────────────────────────────────
 
 function makeBookmark(overrides: Partial<UIBookmark> = {}): UIBookmark {
@@ -77,6 +105,12 @@ function makeBookmark(overrides: Partial<UIBookmark> = {}): UIBookmark {
     notes: null,
     ...overrides,
   };
+}
+
+async function openCategoryCombobox(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /Change category/ }));
+  await user.click(screen.getByRole("combobox", { name: "Category name" }));
+  return screen.findByPlaceholderText("Search categories…");
 }
 
 const noop = () => {};
@@ -625,10 +659,32 @@ describe("BookmarkDetailContent — review regressions", () => {
 
     screen.getByRole("button", { name: /Change category/ }).focus();
     await user.keyboard("{Enter}");
-    const input = screen.getByRole("textbox", { name: /Category name/ });
-    await user.clear(input);
-    await user.type(input, "Reading{Enter}");
-    expect(onUpdateCategory).toHaveBeenCalledWith("bm-1", "Reading");
+    screen.getByRole("combobox", { name: "Category name" }).focus();
+    await user.keyboard("{Enter}");
+    const search = await screen.findByPlaceholderText("Search categories…");
+    await user.type(search, "Reading{Enter}");
+    expect(onUpdateCategory).toHaveBeenCalledWith("bm-1", "cat-reading");
+  });
+
+  it("only creates a new category through the explicit create action", async () => {
+    const onUpdateCategory = vi.fn();
+    const { toast } = await import("@/hooks/use-toast");
+    const user = userEvent.setup();
+    render(<BookmarkDetailContent {...defaultProps(makeBookmark(), { onUpdateCategory })} />);
+
+    const search = await openCategoryCombobox(user);
+    await user.type(search, "Science");
+
+    // Typing alone does not grow the vocabulary; the custom entry is explicit.
+    expect(api.createCategory).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("option", { name: /Create new category “Science”/ }));
+    expect(screen.getByRole("textbox", { name: "New category name" })).toHaveValue("Science");
+    expect(api.createCategory).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Create category" }));
+    await waitFor(() => expect(api.createCategory).toHaveBeenCalledWith("Science"));
+    expect(onUpdateCategory).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Category created" }));
   });
 
   it("lets an empty category move the bookmark to Uncategorized", async () => {
@@ -636,10 +692,8 @@ describe("BookmarkDetailContent — review regressions", () => {
     const user = userEvent.setup();
     render(<BookmarkDetailContent {...defaultProps(makeBookmark(), { onUpdateCategory })} />);
 
-    await user.click(screen.getByRole("button", { name: /Change category/ }));
-    const input = screen.getByRole("textbox", { name: /Category name/ });
-    await user.clear(input);
-    await user.keyboard("{Enter}");
+    const search = await openCategoryCombobox(user);
+    await user.type(search, "Uncategorized{Enter}");
 
     expect(onUpdateCategory).toHaveBeenCalledWith("bm-1", "");
   });
