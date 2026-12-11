@@ -2,7 +2,7 @@
 
 ## State at writing
 
-- Source: branch `verify/v1.6.0-lex`, HEAD `8698330`, `package.json` version `1.6.0`. The branch has **no upstream and nothing has been pushed**; no release tag has been made for this work.
+- Source: branch `verify/v1.6.0-lex`, `package.json` version `1.6.0`. The branch is pushed to `origin`; candidate tag `v1.6.0-lex.3` is being verified after two earlier tags were superseded by red release gates.
 - Production: `server.parsedw.ink`, stack `grimoire`, image pinned in `/Users/leo/work/servers/stacks/grimoire/compose.yaml:24` to `ghcr.io/leonistor/grimoire:1.5.0-lex.1@sha256:66f12a9a715b816580195c239edcdf8298af3edc933ff3e461cb4c6a25253816`. Public URL `https://bookmarks.parsedw.ink`, bind `127.0.0.1:3210`, health `/health`.
 - The delta below is the 29 commits from `v1.5.0-lex.1` to `8698330`, including the merge of upstream `v1.6.0`. The upstream release has its own long [changelog](../../CHANGELOG.md); this note lists what this fork added on top.
 
@@ -46,10 +46,10 @@
 ```sh
 cd /Users/leo/work/grimoire
 git push origin verify/v1.6.0-lex
-git tag v1.6.0-lex.1            # forks use the -lex.N shape so upstream tags cannot collide
-git push origin v1.6.0-lex.1
+git tag v1.6.0-lex.3            # forks use the -lex.N shape so upstream tags cannot collide
+git push origin v1.6.0-lex.3
 ```
-The fork's `.github/workflows/docker-publish.yml` builds and pushes `ghcr.io/leonistor/grimoire:v1.6.0-lex.1` and creates the GitHub Release. `.github/workflows/quality-release.yml` runs `npm run check`, `npm run audit:production`, the demo smoke and both Playwright suites on that tag — all must be green.
+The fork's `.github/workflows/docker-publish.yml` builds and pushes `ghcr.io/leonistor/grimoire:v1.6.0-lex.3` and creates the GitHub Release. `.github/workflows/quality-release.yml` runs `npm run check`, `npm run audit:production`, the demo smoke and both Playwright suites on that tag — all must be green.
 
 **Deploy on the fleet** — `/Users/leo/work/servers/docs/runbooks/grimoire-access.md` § *Upgrades*, with BRIEF D2/D4 (repository is the guardrail; only reviewed deploy files execute; `parsedw` is internal, not the gated customer target):
 ```sh
@@ -74,9 +74,9 @@ sudo docker compose -f /srv/tools/grimoire/compose.yaml exec -T grimoire \
 
 ## Owner decisions (2026-12-11, Plannotator `pn-4a342b`)
 
-1. Push the branch and tag `v1.6.0-lex.1` — approved.
+1. Push the branch and tag `v1.6.0-lex.3` — approved.
 2. Verify production's stored OpenRouter model, then change it to `anthropic/claude-haiku-5.5:floor` — approved.
 3. Apply `vocabulary prune` to production after the snapshot — approved.
 4. I run the fleet commands; the owner gave explicit words ("go ahead!") on that question.
 
-No push, tag or fleet command had been executed when this note was written.
+No fleet command has been executed. `v1.6.0-lex.3` is the candidate tag; `.1` and `.2` remain published but are superseded.
