@@ -191,6 +191,70 @@ describe("BookmarkDetail", () => {
     expect(onUpdateField).toHaveBeenCalledWith("bm-1", "title", "Renamed Article");
   });
 
+  it("calls onUpdateField when the URL is edited and confirmed", async () => {
+    const user = userEvent.setup();
+    const onUpdateField = vi.fn();
+    const getBookmarkMock = vi.spyOn(api, "getBookmark") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    getBookmarkMock.mockResolvedValue({ data: { content: null } });
+
+    renderWithQueryClient(
+      <BookmarkDetail
+        bookmark={makeBookmark()}
+        open
+        onOpenChange={vi.fn()}
+        onUpdateTags={vi.fn()}
+        onUpdateCategory={vi.fn()}
+        onUpdateField={onUpdateField}
+        onUpdateNotes={vi.fn()}
+        relatedBookmarks={[]}
+        onSelectRelated={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit bookmark URL" }));
+    const input = screen.getByRole("textbox", { name: "Bookmark URL" });
+    expect(input).toHaveValue("https://example.com/article");
+    await user.clear(input);
+    await user.type(input, "https://facetypes.xyz/sans-serif/");
+    await user.click(screen.getByRole("button", { name: "Save URL" }));
+
+    expect(onUpdateField).toHaveBeenCalledWith("bm-1", "url", "https://facetypes.xyz/sans-serif/");
+  });
+
+  it("refuses to save an invalid URL", async () => {
+    const user = userEvent.setup();
+    const onUpdateField = vi.fn();
+    const getBookmarkMock = vi.spyOn(api, "getBookmark") as unknown as {
+      mockResolvedValue: (value: unknown) => void;
+    };
+    getBookmarkMock.mockResolvedValue({ data: { content: null } });
+
+    renderWithQueryClient(
+      <BookmarkDetail
+        bookmark={makeBookmark()}
+        open
+        onOpenChange={vi.fn()}
+        onUpdateTags={vi.fn()}
+        onUpdateCategory={vi.fn()}
+        onUpdateField={onUpdateField}
+        onUpdateNotes={vi.fn()}
+        relatedBookmarks={[]}
+        onSelectRelated={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit bookmark URL" }));
+    const input = screen.getByRole("textbox", { name: "Bookmark URL" });
+    await user.clear(input);
+    await user.type(input, "not a url");
+    expect(screen.getByRole("button", { name: "Save URL" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancel URL edit" }));
+
+    expect(onUpdateField).not.toHaveBeenCalled();
+  });
+
   it("exposes the title editor to keyboard and assistive-technology users", async () => {
     const getBookmarkMock = vi.spyOn(api, "getBookmark") as unknown as {
       mockResolvedValue: (value: unknown) => void;
