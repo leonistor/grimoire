@@ -186,6 +186,8 @@ interface ImportAnalysis {
   folders: string[][];
   tags: string[];
   warnings: string[];
+  /** Source-folder keys the owner explicitly remapped in the preview. */
+  explicitFolders: Set<string>;
 }
 
 interface ImportFolderMappingInput {
@@ -842,6 +844,7 @@ function analyzeImport(
     folders: parsed.folders.map((folder) => folder.path),
     tags: uniqueImportTags(parsed),
     warnings: parsed.warnings,
+    explicitFolders: new Set<string>(),
   };
 }
 
@@ -1030,6 +1033,9 @@ export function createImportRoute(deps: ImportDeps): Hono {
     }
 
     const analysis = analyzeImport(parsed, repo, duplicatePolicy, remapping);
+    analysis.explicitFolders = new Set(
+      remappingInput.folders.map((mapping) => folderKey(mapping.sourcePath))
+    );
 
     // Generate a stable import ID for the SSE progress stream
     const importId = crypto.randomUUID();
@@ -1191,10 +1197,17 @@ async function processImport(
   const report = importResultReport(analysis);
 
   for (const mapping of analysis.remapping.folders) {
-    if (mapping.action === "existing") {
+    // Only a path the owner chose in the preview may create vocabulary. A
+    // source folder that merely defaults to "create" must not add a category.
+    if (
+      mapping.action === "existing" ||
+      !analysis.explicitFolders.has(folderKey(mapping.sourcePath))
+    ) {
       continue;
     }
-    ensureImportCategoryPath(mapping.targetPath, categoryRepo, categoryPathCache, categoryStats);
+    ensureImportCategoryPath(mapping.targetPath, categoryRepo, categoryPathCache, categoryStats, {
+      allowCreate: true,
+    });
   }
 
   state.categoriesCreated = categoryStats.created;
@@ -1354,14 +1367,17 @@ function resolveImportCategoryId(
 ): string | null {
   if (row.targetCategoryId) return row.targetCategoryId;
   if (row.targetCategoryPath.length === 0) return null;
-  return ensureImportCategoryPath(row.targetCategoryPath, categoryRepo, cache, stats);
+  return ensureImportCategoryPath(row.targetCategoryPath, categoryRepo, cache, stats, {
+    allowCreate: false,
+  });
 }
 
 function ensureImportCategoryPath(
   path: string[],
   categoryRepo: CategoryRepository,
   cache: Map<string, string>,
-  stats: { created: number; reused: number }
+  stats: { created: number; reused: number },
+  options: { allowCreate: boolean }
 ): string | null {
   let parentId: string | null = null;
   let currentId: string | null = null;
@@ -1371,7 +1387,8 @@ function ensureImportCategoryPath(
     segments.push(name);
     const key = JSON.stringify(segments);
     const cached = cache.get(key);
-    if (cached) {
+    if (cached !== undefined) {
+      if (cached === "") return null;
       parentId = cached;
       currentId = cached;
       continue;
@@ -1384,6 +1401,11 @@ function ensureImportCategoryPath(
       currentId = existing.id;
       stats.reused++;
       continue;
+    }
+
+    if (!options.allowCreate) {
+      cache.set(key, "");
+      return null;
     }
 
     const created = categoryRepo.create(name, parentId);

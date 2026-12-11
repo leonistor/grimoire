@@ -234,6 +234,13 @@ describe("Import API", () => {
     </DL><p>
   </DL><p>
 </DL><p>`;
+    // Source folders only reuse existing vocabulary; seed it explicitly first.
+    const docsRow = db.query<{ id: string }, []>("INSERT INTO categories (name) VALUES ('Docs') RETURNING id").get()!;
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('Runtime', ?)").run(docsRow.id);
+    db.query("INSERT INTO categories (name) VALUES ('Empty Folder')").run();
+    const workRow = db.query<{ id: string }, []>("INSERT INTO categories (name) VALUES ('Work') RETURNING id").get()!;
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('Runtime', ?)").run(workRow.id);
+
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
 
@@ -284,6 +291,33 @@ describe("Import API", () => {
     });
   });
 
+  it("does not create categories from source folders that are not in the vocabulary", async () => {
+    const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3>Brand New Folder</H3>
+  <DL><p>
+    <DT><A HREF="https://example.com/new-folder">New Page</A>
+  </DL><p>
+</DL>`;
+    const formData = new FormData();
+    formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+
+    const res = await app.request("/import", { method: "POST", body: formData });
+    expect(res.status).toBe(200);
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+
+    expect(
+      db.query<{ count: number }, [string]>(
+        "SELECT COUNT(*) AS count FROM categories WHERE name = ?"
+      ).get("Brand New Folder")?.count
+    ).toBe(0);
+    expect(
+      db.query<{ category_id: string | null }, [string]>(
+        "SELECT category_id FROM bookmarks WHERE url = ?"
+      ).get("https://example.com/new-folder")?.category_id
+    ).toBeNull();
+  });
+
   it("reuses imported category paths on re-import and reports category progress", async () => {
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
@@ -299,6 +333,17 @@ describe("Import API", () => {
     async function runImport(): Promise<string> {
       const formData = new FormData();
       formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+      // The owner explicitly maps both source folders to "create", so the first
+      // import seeds the vocabulary and the second reuses those same paths.
+      formData.append(
+        "remapping",
+        JSON.stringify({
+          folders: [
+            { sourcePath: ["Research"], action: "create" },
+            { sourcePath: ["Research", "Databases"], action: "create" },
+          ],
+        })
+      );
       const res = await app.request("/import", { method: "POST", body: formData });
       expect(res.status).toBe(200);
       const json = await res.json() as { data: { progressUrl: string } };
@@ -341,6 +386,19 @@ describe("Import API", () => {
 </DL><p>`;
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+    // Explicitly map each source folder to "create"; the route still caps the
+    // resulting path at three levels, so Level Four is never created.
+    formData.append(
+      "remapping",
+      JSON.stringify({
+        folders: [
+          { sourcePath: ["Level One"], action: "create" },
+          { sourcePath: ["Level One", "Level Two"], action: "create" },
+          { sourcePath: ["Level One", "Level Two", "Level Three"], action: "create" },
+          { sourcePath: ["Level One", "Level Two", "Level Three", "Level Four"], action: "create" },
+        ],
+      })
+    );
 
     const res = await app.request("/import", { method: "POST", body: formData });
     expect(res.status).toBe(200);
@@ -381,6 +439,14 @@ describe("Import API", () => {
 </DL><p>`;
     const formData = new FormData();
     formData.append("file", new Blob([html], { type: "text/html" }), "bookmarks.html");
+    // Explicitly create the long source folder so the route's 100-character
+    // cap on imported category names is exercised.
+    formData.append(
+      "remapping",
+      JSON.stringify({
+        folders: [{ sourcePath: [longFolderName], action: "create" }],
+      })
+    );
 
     const res = await app.request("/import", { method: "POST", body: formData });
     expect(res.status).toBe(200);
@@ -504,11 +570,22 @@ describe("Import API", () => {
       archived: "restore_merge",
       trashed: "restore_merge",
     };
+    // Source folders only become categories when the owner remaps them explicitly.
+    const folderRemapping = JSON.stringify({
+      folders: [
+        { sourcePath: ["Research"], action: "create" },
+        { sourcePath: ["Research", "Batch A"], action: "create" },
+        { sourcePath: ["Research", "Batch B"], action: "create" },
+        { sourcePath: ["Research", "Batch C"], action: "create" },
+        { sourcePath: ["Research", "Empty Batch"], action: "create" },
+      ],
+    });
     const html = largeMixedImportHtml();
     const previewRes = await app.request("/import/preview", {
       method: "POST",
       body: formWithHtml(html, {
         duplicatePolicy: JSON.stringify(duplicatePolicy),
+        remapping: folderRemapping,
       }),
     });
 
@@ -574,6 +651,7 @@ describe("Import API", () => {
       method: "POST",
       body: formWithHtml(html, {
         duplicatePolicy: JSON.stringify(duplicatePolicy),
+        remapping: folderRemapping,
       }),
     });
     expect(importRes.status).toBe(200);
@@ -779,6 +857,10 @@ describe("Import API", () => {
       .get();
     expect(existingCategory).toBeDefined();
     expect(curatedTag).toBeDefined();
+
+    // The inherited "Research/AI" child folder is not explicitly remapped, so its
+    // target category must already exist in the vocabulary to be reused.
+    db.query("INSERT INTO categories (name, parent_id) VALUES ('AI', ?)").run(existingCategory!.id);
 
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
@@ -1236,6 +1318,8 @@ describe("Import API", () => {
       method: "PUT",
       body: JSON.stringify({ tags: ["existing"], notes: "Existing note" }),
     });
+    // The merge reuses the imported category only if that vocabulary already exists.
+    db.query("INSERT INTO categories (name) VALUES ('Imported Folder')").run();
 
     const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>

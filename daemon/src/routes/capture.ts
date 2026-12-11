@@ -219,8 +219,9 @@ function validateCategorySelection(selection: CategorySelection, categoryRepo: C
 function resolveCategoryId(selection: CategorySelection, categoryRepo: CategoryRepository): string | null {
   if (selection.kind === "id") return selection.id;
   if (selection.kind === "name") {
-    const existing = categoryRepo.findByNameAndParent(selection.name, null);
-    return existing?.id ?? categoryRepo.create(selection.name, null).id;
+    // A free-text name from a bookmarklet is not an explicit vocabulary action.
+    // Reuse an existing root category; never create one implicitly.
+    return categoryRepo.findByNameAndParent(selection.name, null)?.id ?? null;
   }
   return null;
 }
