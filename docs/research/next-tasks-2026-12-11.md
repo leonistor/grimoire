@@ -52,6 +52,8 @@ Two bounded runs of the same deterministic 100-bookmark sample (52 categories, 1
 | Bookmarks with fewer than 3 active tags | 9/75 | 4/97 |
 | Served by | several providers | Google for all 97 |
 
+**Owner decision (2026-12-11):** keep the current warning and accept enrichments with fewer than 3 active tags; do not reject them and do not lower the prompt floor. No code change is needed — the original review's tag-floor item is closed.
+
 The failures on ling were concentrated on pages with longer content (median 8,663 chars for failures vs 3,638 for successes). Haiku floor cost about 10× more but still only 3.3 cents for 100 bookmarks, with no caveat summaries and a healthier tag distribution. Raw reports: `enrichment-sample-100-report.json` and `enrichment-sample-haiku-floor-report.json` in the session temp workspace. The pre-test dev DB backup is `littleimp-pre-100-backup.db`.
 
 **Catalog refresh and research.** The daemon's live OpenRouter catalog (`GET /settings/ai-models?provider=openrouter`) returned 474 models, fetched 2026-12-11T06:52:46Z. Current public guidance treats Haiku 5.5 as a high-volume summarization model ($0.10/$0.50 per 1M) and warns that the cheapest endpoint may lack structured outputs or have poor uptime. Independent extraction tests in Oct/Nov 2026 put Haiku 5.5 near 99.7% whole-record accuracy, ahead of DeepSeek V4.1 Flash and Ministral 3 8B. Newer cheap families worth a future canary, not adopted here: `qwen/qwen4-35b-a3b` ($0.024/$0.144 per 1M, 1M context), `openai/gpt-oss-20b` (listed $0.03/$0.13, cheaper on PrimeIntellect), `z-ai/glm-5.3-flash` ($0.0399/$0.0784), and `nex-agi/nex-n2.5-mini` ($0.025/$0.10).
