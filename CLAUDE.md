@@ -25,7 +25,7 @@ Local-first bookmark manager. Frontend: React 18 + Vite + TypeScript (`src/`). D
 3. **API contract is source of truth.** Update `docs/api-contract.json` first, then implement. Run `npm run docs:api:check` after route changes.
 4. **Frontend API access** goes through `src/lib/api.ts`. No direct `fetch` in components.
 5. **Route handlers are thin.** Put persistence in `daemon/src/db/`, pipeline behavior in `daemon/src/pipeline/`, update logic in `daemon/src/update/`.
-6. **No unverified code merges.** Always run `npm run check` and `npm run test:e2e` before committing or merging.
+6. **No unverified code merges.** Always run `npm run check` before merging; run `npm run test:e2e` before releasing a new version, not on every commit.
 
 ## Boundaries (Never Do Without Human Approval)
 

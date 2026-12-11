@@ -160,8 +160,9 @@ claimed while unauthenticated release URLs return `404`.
 tree, root `bun.lock` tree, and the daemon) and fails on any advisory that is
 not listed in [`docs/security-audit-exceptions.json`](docs/security-audit-exceptions.json).
 Each exception must name an owner, an applicability note, and a review date;
-expired review dates fail the check. The same gate runs in CI (Quality Gates,
-`dependency-audit` job).
+expired review dates fail the check. It is a release gate: it runs in the
+tag-triggered `Release Quality Gates` workflow and locally before publishing,
+not on every commit or pull request.
 
 ## Known Limitations
 
