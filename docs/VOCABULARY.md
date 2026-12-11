@@ -16,13 +16,14 @@ Every tag has a status:
 | Status | Meaning |
 | --- | --- |
 | `active` | Eligible for classification. Enrichment may choose this tag. |
-| `deprecated` | Retired from classification. The tag stays attached to its bookmarks and remains filterable, but enrichment will not choose it. |
+| `deprecated` | Retired from classification. The tag row and its classification evidence remain; its bookmark links can be removed with `vocabulary prune`, but enrichment will never choose it. |
 
 New tags start `active`, whether they are created from the Tags page, the API,
 a bookmark edit, a capture request, an import or a legacy migration.
 
-Changing status never deletes a tag or detaches it from bookmarks. To change a
-status in the app, open **Tags** and use the eye button on a tag row. Through
+Changing status never deletes a tag. A separate `vocabulary prune` command
+removes the bookmark links of deprecated tags; until you run it, the links stay.
+To change a status in the app, open **Tags** and use the eye button on a tag row. Through
 the API:
 
 ```sh
@@ -159,6 +160,21 @@ directory, for example:
 docker compose exec <service> grimoire vocabulary backfill --keep /data/active-tags.txt --dry-run
 ```
 
+## Pruning deprecated links
+
+After the backfill, deprecated tags can still be attached to thousands of
+bookmarks. The prune command removes those links from bookmarks; it does not
+delete tag rows and does not touch immutable classification runs. Active tag
+links are never removed. Run a dry run first:
+
+```sh
+grimoire vocabulary prune --dry-run
+grimoire vocabulary prune --yes      # applies, requires explicit confirmation
+```
+
+Both modes accept `--json`. The command requires exactly one of `--dry-run`
+or `--yes`.
+
 ## Ordering a library cutover
 
 1. Apply the new image/migration with the daemon stopped or idle. Existing tags
@@ -166,13 +182,16 @@ docker compose exec <service> grimoire vocabulary backfill --keep /data/active-t
 2. Run the backfill dry run on a copy of the database and check the counts.
 3. Run the backfill with `--yes` before enabling enrichment on the new
    deployment.
-4. Verify the active set from the Tags page or `GET /tags`.
+4. Run `vocabulary prune --dry-run`, then `--yes`, to drop deprecated links from
+   bookmarks while keeping the tag rows and their evidence.
+5. Verify the active set from the Tags page or `GET /tags`.
 
 ## Limits
 
 - There is no automatic promotion of frequently used tags: only an explicit
   status change grows the vocabulary.
-- Deprecated tags remain visible in tag lists, filters and search; they are
-  retired from classification, not from the library.
+- Deprecated tags remain visible in tag lists and search; they are retired from
+  classification, not from the library. Pruning removes their bookmark links,
+  not the tag rows.
 - Backfill does not merge or rename near-duplicate tags. Rename manually when a
   deprecated tag should become the active one.

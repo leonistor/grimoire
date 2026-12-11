@@ -52,13 +52,15 @@ offers **Remove from Later** without marking an unread bookmark read, plus **Mov
 to Trash** using the ordinary recoverable trash. **Undo** reverses the last round
 decision and returns to that card.
 
-Optional AI can suggest summary, tags, and a broad category during ingest. When an **embedding** provider is configured, an organization agent may propose duplicates or similar categories; review them in **Review Queue**. Suspected duplicates are never moved to Trash unless you accept the suggestion.
+Optional AI can suggest summary, tags, and a broad category during ingest. When the page itself provides a specific `og:description`, `description`, or GitHub repository description, Grimoire uses that text as the summary and skips the AI summary call; short or boilerplate descriptions fall back to AI. A title-only page gets a short summary derived from the title, with no claim about content that was not captured.
+
+When an **embedding** provider is configured, an organization agent may propose duplicates or similar categories; review them in **Review Queue**. Suspected duplicates are never moved to Trash unless you accept the suggestion. Review Queue is for organization suggestions, not a per-bookmark classification queue.
 
 ## Search
 
 | Mode | When it works |
 | --- | --- |
-| Keyword | Always (SQLite FTS5 over title, summary, tags, content) |
+| Keyword | Always (SQLite FTS5 over title, summary, tags, content, url, domain) |
 | Semantic | Embedding provider configured |
 | Hybrid | Embedding provider configured (keyword + vector + recency) |
 
@@ -67,7 +69,7 @@ Related bookmarks use embeddings when available.
 ### Searching by several words and tags
 
 Keyword search treats each space-separated word as its own term, and every term
-must match somewhere in the bookmark's title, summary, tags, or saved content.
+must match somewhere in the bookmark's title, summary, tags, saved content, URL or domain.
 Typing `android app opensource` therefore finds bookmarks that carry those three
 tags, or mention them elsewhere. Matching is whole-word, and there is no
 `tag:name` syntax.
@@ -87,7 +89,7 @@ Through the API, repeat the parameter: `GET /bookmarks?tag=android&tag=app&tag_m
 
 ### Grimoire Companion extension
 
-Install Companion from the [Chrome Web Store](https://chromewebstore.google.com/detail/grimoire-companion/mbciogjbnegofhhhlcbmlobjcgjdbgfh) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/grimoire-companion/). The Firefox listing also works in Firefox for Android 142 or newer. Create a token under **Settings → Browser Integration**, paste it into Companion, and save the current page or several open tabs at once, with category, tags, notes, Pin, and Read Later. See the [browser extension guide](https://goniszewski.com/grimoire/08-browser-extension) for setup details, including phones.
+Install Companion from the [Chrome Web Store](https://chromewebstore.google.com/detail/grimoire-companion/mbciogjbnegofhhhlcbmlobjcgjdbgfh) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/grimoire-companion/). The Firefox listing also works in Firefox for Android 142 or newer. Create a token under **Settings → Browser Integration**, paste it into Companion, and save the current page or several open tabs at once, with category, tags, notes, Pin, and Read Later. A category supplied by the bookmarklet must already exist; an unknown name leaves the bookmark uncategorized rather than creating vocabulary. See the [browser extension guide](https://goniszewski.com/grimoire/08-browser-extension) for setup details, including phones.
 
 ### Bookmarklet
 
@@ -177,7 +179,7 @@ carries over:
   such as one written only in a non-Latin script, is skipped. The preview shows
   the resulting name for every tag, and you can rename, merge or skip it there.
 - Notes: the description that follows a link (`<DD>`) becomes the bookmark's notes.
-- Folders become categories.
+- Folders are only mapped to categories that already exist in your vocabulary. A folder whose path is not known leaves the bookmark uncategorized; you can choose an existing category or explicitly create a new path in the preview's folder remapping.
 
 What does not carry over:
 
