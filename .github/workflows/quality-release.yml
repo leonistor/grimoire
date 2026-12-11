@@ -1,0 +1,167 @@
+name: Release Quality Gates
+
+# Heavy checks run once per release candidate, not on every pull request.
+# Triggered by a v* tag or manually for a chosen ref. The fast PR gates live in
+# quality.yml; this workflow adds the browser e2e jobs and the network-backed
+# production dependency audit with its reviewed exceptions registry.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Release ref to verify (tag or branch)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-quality:
+    name: Canonical check and production dependency audit
+    if: github.repository == 'leonistor/grimoire'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Verify frontend Bun lockfile
+        run: bun install --frozen-lockfile --lockfile-only --ignore-scripts
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install daemon dependencies
+        working-directory: daemon
+        run: bun install --frozen-lockfile
+
+      - name: Run canonical quality gate
+        run: npm run check
+
+      - name: Run production dependency audit
+        run: npm run audit:production
+
+  demo:
+    name: Build and smoke-test static demo
+    if: github.repository == 'leonistor/grimoire'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build demo profile
+        run: npm run build:demo
+
+      - name: Guard demo bundle from daemon URLs
+        run: npm run verify:demo-bundle
+
+      - name: Install Chromium for demo smoke test
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run demo browser smoke test
+        run: npm run test:e2e:demo
+
+      - name: Upload demo bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: grimoire-demo-dist
+          path: dist/
+          if-no-files-found: error
+
+  e2e-real-daemon:
+    name: Real-daemon core journey e2e (TASK-140)
+    if: github.repository == 'leonistor/grimoire'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install daemon dependencies
+        working-directory: daemon
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run real-daemon core journey e2e
+        run: npm run test:e2e:real
+
+      - name: Upload e2e artifacts on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: grimoire-e2e-real-daemon-artifacts
+          path: test-results/
+          if-no-files-found: warn
+
+  e2e-mocked:
+    name: Browser e2e, mocked daemon flows (TASK-136)
+    if: github.repository == 'leonistor/grimoire'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run mocked-flow e2e (Vite dev server auto-starts)
+        run: ./node_modules/.bin/playwright test --project=chromium
+
+      - name: Upload e2e artifacts on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: grimoire-e2e-mocked-artifacts
+          path: test-results/
+          if-no-files-found: warn
