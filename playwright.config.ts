@@ -11,6 +11,10 @@ const webServer =
           command: "npm run dev",
           url: "http://localhost:8080",
           reuseExistingServer: true,
+          // The app derives the daemon URL from the Vite origin on port 8080,
+          // which yields http://localhost:3210. The mock daemon routes are
+          // registered on 127.0.0.1:3210, so pin the dev server to that host.
+          env: { VITE_DAEMON_URL: "http://127.0.0.1:3210" },
           timeout: 30_000,
         },
       ];

@@ -216,7 +216,7 @@ test.describe("Daemon offline banner", () => {
 
     // DaemonOfflineBanner should appear once loading resolves
     await expect(
-      page.getByText(/daemon offline/i)
+      page.getByText(/cannot reach the grimoire daemon/i)
     ).toBeVisible({ timeout: 15_000 });
   });
 });
