@@ -51,6 +51,12 @@ When a merge conflicts, the fork side is the one to keep:
 - `src/test/setup.ts` — the Node 26 jsdom `localStorage` binding.
 - `package.json` — the npm 12 `allowScripts` pins for `esbuild` and `@swc/core`.
 - `openspec/`, `FORK.md`, `CATCHUP.md`, `.github/workflows/upstream-sync.yml`.
+- The fork's Docker-only release path. Upstream adds Homebrew and native-archive
+  machinery on catch-up; drop it again: the `changes` and `homebrew` jobs in
+  `.github/workflows/quality.yml`, `Formula/`, `install.sh`, and the
+  Homebrew/archive/installer scripts under `scripts/`. The fork publishes a
+  container and a GitHub Release only, so a macOS job that cannot acquire a
+  runner must never gate `main`.
 - The access and vocabulary implementations, their migrations and their OpenSpec
   records. Migration numbers `0023` and `0024` are shipped: when upstream adds
   migrations, renumber **upstream's** new files above the fork's highest number
