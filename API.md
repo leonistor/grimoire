@@ -696,6 +696,7 @@ Request body:
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `title` | string \| null | no | New title, or null to clear |
+| `url` | string | no | Replacement http(s) URL; re-ingests the bookmark |
 | `category_id` | string \| null | no | Category ID, or null to clear |
 | `tags` | array<string> | no | Replacement tag names |
 | `is_pinned` | integer | no | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
@@ -711,8 +712,9 @@ Responses:
 | `200` | application/json | `BookmarkResponse` | Updated bookmark |
 | `400` | application/problem+json | `ProblemDetails` | Malformed JSON |
 | `404` | application/problem+json | `ProblemDetails` | Bookmark not found |
+| `409` | application/problem+json | `ProblemDetails` | Replacement URL is already saved on another bookmark |
 | `413` | application/json | `LegacyError` | Request body exceeds the 640 KiB bookmark JSON limit |
-| `422` | application/problem+json | `ProblemDetails` | Invalid patch field or unknown category_id |
+| `422` | application/problem+json | `ProblemDetails` | Invalid patch field, invalid URL or unknown category_id |
 
 Examples:
 
@@ -3697,6 +3699,7 @@ One-click capture response
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `title` | string \| null | no | New title, or null to clear |
+| `url` | string | no | Replacement http(s) URL; re-ingests the bookmark |
 | `category_id` | string \| null | no | Category ID, or null to clear |
 | `tags` | array<string> | no | Replacement tag names |
 | `is_pinned` | integer | no | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |

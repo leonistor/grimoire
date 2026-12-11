@@ -289,6 +289,7 @@ describe("Bookmarks API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: "Renamed bookmark",
+        url: "https://example.com/mutable-v2",
         category_id: category.id,
         tags: ["TypeScript", "Testing"],
         is_pinned: 1,
@@ -314,6 +315,8 @@ describe("Bookmarks API", () => {
     };
     expect(json.data).toMatchObject({
       title: "Renamed bookmark",
+      url: "https://example.com/mutable-v2",
+      domain: "example.com",
       category_id: category.id,
       is_pinned: 1,
       read_later: 1,
@@ -322,6 +325,30 @@ describe("Bookmarks API", () => {
       notes: "A personal note",
     });
     expect(json.data.tags).toEqual(["testing", "typescript"]);
+  });
+
+  it("PUT /bookmarks/:id rejects a URL already saved on another bookmark", async () => {
+    const first = await app.request("/bookmarks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://facetypes.xyz/" , title: "Root" }),
+    });
+    const second = await app.request("/bookmarks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://facetypes.xyz/sans-serif/", title: "Sans" }),
+    });
+    const { data: a } = await first.json() as { data: { id: string } };
+    const { data: b } = await second.json() as { data: { id: string } };
+
+    const res = await app.request(`/bookmarks/${b.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://facetypes.xyz/" }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json() as { title: string }).title).toContain("Conflict");
+    expect(a.id).not.toBe(b.id);
   });
 
   it("PUT /bookmarks/:id clears nullable fields and replacement tags", async () => {
@@ -376,7 +403,6 @@ describe("Bookmarks API", () => {
   });
 
   for (const [field, value] of [
-    ["url", "https://example.com/unsupported-url"],
     ["summary", "Unsupported summary mutation"],
     ["description", "Unsupported description mutation"],
     ["opened_count", 42],

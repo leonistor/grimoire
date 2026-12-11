@@ -1285,6 +1285,16 @@
               }
             }
           },
+          "409": {
+            "description": "Replacement URL is already saved on another bookmark",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Request body exceeds the 640 KiB bookmark JSON limit",
             "content": {
@@ -1296,7 +1306,7 @@
             }
           },
           "422": {
-            "description": "Invalid patch field or unknown category_id",
+            "description": "Invalid patch field, invalid URL or unknown category_id",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6298,6 +6308,11 @@
             "description": "New title, or null to clear",
             "maxLength": 2000,
             "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "description": "Replacement http(s) URL; re-ingests the bookmark",
+            "maxLength": 2048
           },
           "category_id": {
             "type": "string",

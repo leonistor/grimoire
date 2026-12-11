@@ -80,6 +80,7 @@ function hasActivePipelineJob(db: Database, bookmarkId: string): boolean {
 
 const bookmarkPatchFields = new Set([
   "title",
+  "url",
   "category_id",
   "tags",
   "is_pinned",
@@ -326,6 +327,23 @@ export function createBookmarksRoute(deps: BookmarksDeps): Hono {
       allowed.title = patch.title as string | undefined;
     }
 
+    if ("url" in patch) {
+      if (typeof patch.url !== "string") {
+        return problem(c, 422, "Unprocessable Entity", "`url` must be a string");
+      }
+      const parsedUrl = parsePublicHttpUrl(patch.url);
+      if (!parsedUrl.ok) {
+        return problem(c, 422, "Unprocessable Entity", urlValidationDetail(patch.url));
+      }
+      const normalizedUrl = parsedUrl.href;
+      const duplicate = repo.findByUrl(normalizedUrl);
+      if (duplicate && duplicate.id !== id) {
+        return problem(c, 409, "Conflict", "This URL is already saved as another bookmark");
+      }
+      allowed.url = normalizedUrl;
+      allowed.domain = new URL(normalizedUrl).hostname;
+    }
+
     if ("category_id" in patch) {
       if (patch.category_id !== null && typeof patch.category_id !== "string") {
         return problem(c, 422, "Unprocessable Entity", "`category_id` must be a string or null");
@@ -404,6 +422,22 @@ export function createBookmarksRoute(deps: BookmarksDeps): Hono {
       return result;
     })();
     if (!updated) return problem(c, 404, "Not Found", "Bookmark not found");
+
+    if ("url" in allowed && original.url !== allowed.url) {
+      // Re-fetch and re-extract the new target; preserve the manual fields and
+      // vocabulary tags the owner already chose.
+      const job = deps.queue.enqueue("reprocess", {
+        bookmarkId: id,
+        url: allowed.url,
+        mode: "full",
+        replaceAiFields: false,
+      });
+      log.info("Bookmark URL changed, re-ingest queued", {
+        bookmarkId: id,
+        jobId: job.id,
+        url: redactUrlForLog(String(allowed.url)),
+      });
+    }
     return ok(c, updated);
   });
 

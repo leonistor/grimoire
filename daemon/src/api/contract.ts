@@ -479,6 +479,7 @@ const schemas = {
   CaptureResponse: envelope(ref("CaptureResult"), "One-click capture response"),
   BookmarkUpdateRequest: objectSchema({
     title: nullable(stringSchema("New title, or null to clear", { maxLength: 2000 })),
+    url: stringSchema("Replacement http(s) URL; re-ingests the bookmark", { maxLength: 2048 }),
     category_id: nullable(stringSchema("Category ID, or null to clear")),
     tags: arrayOf(stringSchema("Tag name", { maxLength: 100 }), "Replacement tag names"),
     is_pinned: integerSchema("Pinned flag, 0 or 1; maps Grimoire starred/favorite state"),
@@ -2500,8 +2501,9 @@ export const apiContract = {
         "200": jsonResponse("Updated bookmark", ref("BookmarkResponse")),
         "400": problemResponse("Malformed JSON"),
         "404": problemResponse("Bookmark not found"),
+        "409": problemResponse("Replacement URL is already saved on another bookmark"),
         "413": legacyErrorResponse("Request body exceeds the 640 KiB bookmark JSON limit"),
-        "422": problemResponse("Invalid patch field or unknown category_id"),
+        "422": problemResponse("Invalid patch field, invalid URL or unknown category_id"),
       },
       examples: [
         {
