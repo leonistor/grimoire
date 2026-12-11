@@ -252,7 +252,7 @@ describe("API documentation generator", () => {
       ["GET", "/bookmarks/:id", "Read bookmark detail"],
       ["PUT", "/bookmarks/:id", "Update bookmark metadata"],
       ["GET", "/search", "Hybrid search with pagination"],
-      ["POST", "/import", "Import Netscape bookmarks"],
+      ["POST", "/import", "Import bookmarks"],
       ["GET", "/export", "Export read-later bookmarks as JSON"],
       ["POST", "/categories", "Create a category with metadata"],
       ["GET", "/categories", "List category tree"],

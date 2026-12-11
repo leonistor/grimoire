@@ -2741,7 +2741,7 @@
         "tags": [
           "Import"
         ],
-        "summary": "Preview a Netscape HTML bookmark export without mutating library data.",
+        "summary": "Preview a bookmark export (Netscape HTML or plain text/Markdown) without mutating library data.",
         "operationId": "postImportPreview",
         "requestBody": {
           "description": "Multipart body with a file field plus optional duplicatePolicy JSON and remapping JSON fields.",
@@ -2752,7 +2752,7 @@
                 "properties": {
                   "file": {
                     "type": "string",
-                    "description": "HTML bookmark export file"
+                    "description": "Bookmark export file (.html, .md or .txt)"
                   },
                   "duplicatePolicy": {
                     "type": "string",
@@ -2831,7 +2831,7 @@
         "tags": [
           "Import"
         ],
-        "summary": "Import a Netscape HTML bookmark export.",
+        "summary": "Import a bookmark export (Netscape HTML or plain text/Markdown).",
         "operationId": "postImport",
         "requestBody": {
           "description": "Multipart body with a file field plus optional duplicatePolicy JSON and remapping JSON fields.",
@@ -2842,7 +2842,7 @@
                 "properties": {
                   "file": {
                     "type": "string",
-                    "description": "HTML bookmark export file"
+                    "description": "Bookmark export file (.html, .md or .txt)"
                   },
                   "duplicatePolicy": {
                     "type": "string",
@@ -7973,7 +7973,7 @@
           },
           "folders": {
             "type": "array",
-            "description": "Detected Netscape folder paths",
+            "description": "Detected folder paths from the imported file",
             "items": {
               "type": "array",
               "description": "Folder path",
@@ -8293,7 +8293,7 @@
           },
           "folders": {
             "type": "integer",
-            "description": "Parsed Netscape folder count",
+            "description": "Parsed folder count",
             "minimum": 0
           },
           "warnings": {
@@ -8371,7 +8371,7 @@
           },
           "folders": {
             "type": "integer",
-            "description": "Total parsed Netscape folders",
+            "description": "Total parsed folders",
             "minimum": 0
           },
           "categoriesCreated": {

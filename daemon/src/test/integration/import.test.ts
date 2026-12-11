@@ -57,6 +57,15 @@ function formWithHtml(html: string, extraFields: Record<string, string> = {}): F
   return formData;
 }
 
+function formWithMarkdown(markdown: string, extraFields: Record<string, string> = {}): FormData {
+  const formData = new FormData();
+  formData.append("file", new Blob([markdown], { type: "text/markdown" }), "bookmarks.md");
+  for (const [key, value] of Object.entries(extraFields)) {
+    formData.append(key, value);
+  }
+  return formData;
+}
+
 async function createBookmark(app: ReturnType<typeof createApp>, url: string, title: string): Promise<string> {
   const res = await app.request("/bookmarks", {
     method: "POST",
@@ -1437,5 +1446,106 @@ describe("Import API", () => {
     expect(tags).toContainEqual({ bookmark_id: archivedId, name: "archived-old" });
     expect(tags).toContainEqual({ bookmark_id: trashedId, name: "trashed-new" });
     expect(tags).toContainEqual({ bookmark_id: trashedId, name: "trashed-old" });
+  });
+
+  it("imports a Markdown file through the same preview, duplicate and progress flow", async () => {
+    const existingId = await createBookmark(app, "https://bun.sh/docs", "Existing Bun");
+    await app.request(`/bookmarks/${existingId}`, {
+      method: "PUT",
+      body: JSON.stringify({ tags: ["prior"] }),
+    });
+
+    const markdown = `# Research
+[Bun docs](https://bun.sh/docs)
+https://example.com/plain
+nodejs.org/en/docs
+http://127.0.0.1/admin
+notaurl
+`;
+    const extraFields = {
+      duplicatePolicy: JSON.stringify({ active: "merge" }),
+      remapping: JSON.stringify({
+        folders: [{ sourcePath: ["Research"], action: "create" }],
+      }),
+    };
+
+    const previewRes = await app.request("/import/preview", {
+      method: "POST",
+      body: formWithMarkdown(markdown, extraFields),
+    });
+    expect(previewRes.status).toBe(200);
+    const preview = await previewRes.json() as {
+      data: {
+        summary: {
+          totalRows: number;
+          importableRows: number;
+          new: number;
+          activeDuplicates: number;
+          invalidUrls: number;
+          privateUrls: number;
+          created: number;
+          merged: number;
+          skipped: number;
+        };
+        folders: string[][];
+        rows: Array<{
+          classification: string;
+          action: string;
+          url: string | null;
+          existingBookmarkId: string | null;
+        }>;
+      };
+    };
+    expect(preview.data.summary).toMatchObject({
+      totalRows: 5,
+      importableRows: 3,
+      new: 2,
+      activeDuplicates: 1,
+      invalidUrls: 1,
+      privateUrls: 1,
+      created: 2,
+      merged: 1,
+      skipped: 2,
+    });
+    expect(preview.data.folders).toEqual([["Research"]]);
+    expect(preview.data.rows.map((row) => row.classification)).toEqual([
+      "active_duplicate",
+      "new",
+      "new",
+      "private_url",
+      "invalid_url",
+    ]);
+    expect(preview.data.rows[0]).toMatchObject({
+      url: "https://bun.sh/docs",
+      action: "merge",
+      existingBookmarkId: existingId,
+    });
+
+    const importRes = await app.request("/import", {
+      method: "POST",
+      body: formWithMarkdown(markdown, extraFields),
+    });
+    expect(importRes.status).toBe(200);
+    const summary = await importRes.json() as { data: { folders: number; progressUrl: string } };
+    expect(summary.data.folders).toBe(1);
+
+    const progress = await app.request(summary.data.progressUrl);
+    expect(progress.status).toBe(200);
+    const payload = readProgressPayload(await progress.text());
+    expect(payload).toMatchObject({
+      queued: 2,
+      merged: 1,
+      skipped: 2,
+      failed: 0,
+      total: 5,
+      done: true,
+      error: null,
+    });
+
+    expect(bookmarkByUrl<{ id: string }>(db, "https://example.com/plain", "id")).not.toBeNull();
+    expect(bookmarkByUrl<{ id: string }>(db, "https://nodejs.org/en/docs", "id")).not.toBeNull();
+    expect(bookmarkByUrl<{ id: string }>(db, "http://127.0.0.1/admin", "id")).toBeNull();
+    expect(tagNamesForBookmark(db, existingId)).toEqual(["prior"]);
+    expect(db.query<{ name: string }, []>("SELECT name FROM categories").get()?.name).toBe("Research");
   });
 });

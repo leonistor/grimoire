@@ -1467,7 +1467,7 @@ Responses:
 
 #### POST /import/preview
 
-Preview a Netscape HTML bookmark export without mutating library data.
+Preview a bookmark export (Netscape HTML or plain text/Markdown) without mutating library data.
 
 Request body:
 
@@ -1477,7 +1477,7 @@ Request body:
 
 | Field | Type | Required | Description |
 |---|---|---:|---|
-| `file` | string | yes | HTML bookmark export file |
+| `file` | string | yes | Bookmark export file (.html, .md or .txt) |
 | `duplicatePolicy` | string | no | Optional JSON duplicate policy |
 | `remapping` | string | no | Optional JSON ImportRemappingInput. Folder create mappings use sourcePath and targetPath; folder existing mappings use sourcePath and categoryId. Tag existing mappings use sourceTag and tagId; new/renamed mappings use sourceTag and targetName; skipped mappings use only sourceTag. |
 
@@ -1493,7 +1493,7 @@ Responses:
 
 Examples:
 
-**Preview Netscape bookmarks**
+**Preview bookmarks**
 
 Request:
 
@@ -1609,7 +1609,7 @@ Content-Type: application/json
 
 #### POST /import
 
-Import a Netscape HTML bookmark export.
+Import a bookmark export (Netscape HTML or plain text/Markdown).
 
 Request body:
 
@@ -1619,7 +1619,7 @@ Request body:
 
 | Field | Type | Required | Description |
 |---|---|---:|---|
-| `file` | string | yes | HTML bookmark export file |
+| `file` | string | yes | Bookmark export file (.html, .md or .txt) |
 | `duplicatePolicy` | string | no | Optional JSON duplicate policy |
 | `remapping` | string | no | Optional JSON ImportRemappingInput. Folder create mappings use sourcePath and targetPath; folder existing mappings use sourcePath and categoryId. Tag existing mappings use sourceTag and tagId; new/renamed mappings use sourceTag and targetName; skipped mappings use only sourceTag. |
 
@@ -1635,7 +1635,7 @@ Responses:
 
 Examples:
 
-**Import Netscape bookmarks**
+**Import bookmarks**
 
 Request:
 
@@ -4200,7 +4200,7 @@ Non-mutating import preview
 | `summary.merged` | integer | yes | Estimated active duplicate rows merged under the selected policy |
 | `summary.restored` | integer | yes | Estimated archived or trashed duplicate rows restored and merged |
 | `summary.skipped` | integer | yes | Estimated rows skipped under the selected policy |
-| `folders` | array<array<string>> | yes | Detected Netscape folder paths |
+| `folders` | array<array<string>> | yes | Detected folder paths from the imported file |
 | `tags` | array<string> | yes | Detected tag names |
 | `warnings` | array<string> | yes | Parser warnings |
 | `rows` | array<ImportPreviewRow> | yes | Preview rows |
@@ -4232,7 +4232,7 @@ Response data
 | `data.summary.merged` | integer | yes | Estimated active duplicate rows merged under the selected policy |
 | `data.summary.restored` | integer | yes | Estimated archived or trashed duplicate rows restored and merged |
 | `data.summary.skipped` | integer | yes | Estimated rows skipped under the selected policy |
-| `data.folders` | array<array<string>> | yes | Detected Netscape folder paths |
+| `data.folders` | array<array<string>> | yes | Detected folder paths from the imported file |
 | `data.tags` | array<string> | yes | Detected tag names |
 | `data.warnings` | array<string> | yes | Parser warnings |
 | `data.rows` | array<ImportPreviewRow> | yes | Preview rows |
@@ -4312,7 +4312,7 @@ Final import result report available when progress is done
 |---|---|---:|---|
 | `importId` | string | yes | Import ID for progress stream |
 | `total` | integer | yes | Parsed bookmark row count |
-| `folders` | integer | yes | Parsed Netscape folder count |
+| `folders` | integer | yes | Parsed folder count |
 | `warnings` | integer | yes | Parser warning count |
 | `duplicatePolicy` | ImportDuplicatePolicy | yes |  |
 | `duplicatePolicy.active` | "skip" \| "merge" | yes | Policy for active duplicate URLs |
@@ -4332,7 +4332,7 @@ Response data
 | `data` | ImportSummary | yes |  |
 | `data.importId` | string | yes | Import ID for progress stream |
 | `data.total` | integer | yes | Parsed bookmark row count |
-| `data.folders` | integer | yes | Parsed Netscape folder count |
+| `data.folders` | integer | yes | Parsed folder count |
 | `data.warnings` | integer | yes | Parser warning count |
 | `data.duplicatePolicy` | ImportDuplicatePolicy | yes |  |
 | `data.duplicatePolicy.active` | "skip" \| "merge" | yes | Policy for active duplicate URLs |
@@ -4353,7 +4353,7 @@ Response data
 | `restored` | integer | yes | Existing archived or trashed bookmarks restored and merged |
 | `failed` | integer | yes | Rows that failed during commit after import processing started |
 | `total` | integer | yes | Total parsed bookmarks |
-| `folders` | integer | yes | Total parsed Netscape folders |
+| `folders` | integer | yes | Total parsed folders |
 | `categoriesCreated` | integer | yes | Categories created from imported folder paths |
 | `categoriesReused` | integer | yes | Existing categories reused for imported folder paths |
 | `done` | boolean | yes | Whether import processing is complete |

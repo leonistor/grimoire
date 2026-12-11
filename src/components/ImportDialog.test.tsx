@@ -745,4 +745,25 @@ describe("ImportDialog", () => {
     act(() => dropStream?.());
     expect(onImport).toHaveBeenCalledTimes(1);
   });
+
+  it("runs Markdown and plain-text files through the same preview flow", async () => {
+    render(<ImportDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />);
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.accept).toContain(".md");
+    expect(input.accept).toContain(".txt");
+
+    const file = uploadFile(
+      new File(["# Research\n[Bun](https://bun.sh)\nexample.com/docs\n"], "bookmarks.md", { type: "text/markdown" })
+    );
+
+    expect(await screen.findByText("Import Preview")).toBeInTheDocument();
+    expect(api.previewImportBookmarksFile).toHaveBeenCalledWith(file, {
+      active: "skip",
+      archived: "skip",
+      trashed: "skip",
+    }, undefined);
+    expect(screen.getAllByText("Research").length).toBeGreaterThan(0);
+    expect(api.importBookmarksFile).not.toHaveBeenCalled();
+  });
 });

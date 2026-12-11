@@ -874,7 +874,7 @@ const schemas = {
       duplicatePolicy: ref("ImportDuplicatePolicy"),
       remapping: ref("ImportRemapping"),
       summary: ref("ImportPreviewSummary"),
-      folders: arrayOf(arrayOf(stringSchema("Folder segment"), "Folder path"), "Detected Netscape folder paths"),
+      folders: arrayOf(arrayOf(stringSchema("Folder segment"), "Folder path"), "Detected folder paths from the imported file"),
       tags: arrayOf(stringSchema("Detected tag name"), "Detected tag names"),
       warnings: arrayOf(stringSchema("Parser warning"), "Parser warnings"),
       rows: arrayOf(ref("ImportPreviewRow"), "Preview rows"),
@@ -972,7 +972,7 @@ const schemas = {
     {
       importId: stringSchema("Import ID for progress stream"),
       total: integerSchema("Parsed bookmark row count", { minimum: 0 }),
-      folders: integerSchema("Parsed Netscape folder count", { minimum: 0 }),
+      folders: integerSchema("Parsed folder count", { minimum: 0 }),
       warnings: integerSchema("Parser warning count", { minimum: 0 }),
       duplicatePolicy: ref("ImportDuplicatePolicy"),
       remapping: ref("ImportRemapping"),
@@ -989,7 +989,7 @@ const schemas = {
       restored: integerSchema("Existing archived or trashed bookmarks restored and merged", { minimum: 0 }),
       failed: integerSchema("Rows that failed during commit after import processing started", { minimum: 0 }),
       total: integerSchema("Total parsed bookmarks", { minimum: 0 }),
-      folders: integerSchema("Total parsed Netscape folders", { minimum: 0 }),
+      folders: integerSchema("Total parsed folders", { minimum: 0 }),
       categoriesCreated: integerSchema("Categories created from imported folder paths", { minimum: 0 }),
       categoriesReused: integerSchema("Existing categories reused for imported folder paths", { minimum: 0 }),
       done: booleanSchema("Whether import processing is complete"),
@@ -2894,14 +2894,14 @@ export const apiContract = {
       method: "POST",
       path: "/import/preview",
       tag: "Import",
-      summary: "Preview a Netscape HTML bookmark export without mutating library data.",
+      summary: "Preview a bookmark export (Netscape HTML or plain text/Markdown) without mutating library data.",
       request: {
         body: {
           contentType: "multipart/form-data",
           description: "Multipart body with a file field plus optional duplicatePolicy JSON and remapping JSON fields.",
           schema: objectSchema(
             {
-              file: stringSchema("HTML bookmark export file"),
+              file: stringSchema("Bookmark export file (.html, .md or .txt)"),
               duplicatePolicy: stringSchema("Optional JSON duplicate policy"),
               remapping: stringSchema(
                 "Optional JSON ImportRemappingInput. Folder create mappings use sourcePath and targetPath; folder existing mappings use sourcePath and categoryId. Tag existing mappings use sourceTag and tagId; new/renamed mappings use sourceTag and targetName; skipped mappings use only sourceTag."
@@ -2920,7 +2920,7 @@ export const apiContract = {
       },
       examples: [
         {
-          title: "Preview Netscape bookmarks",
+          title: "Preview bookmarks",
           request:
             "curl -X POST http://127.0.0.1:3210/import/preview \\\n  -F file=@bookmarks.html \\\n  -F 'duplicatePolicy={\"active\":\"merge\",\"archived\":\"restore_merge\",\"trashed\":\"skip\"}' \\\n  -F 'remapping={\"folders\":[{\"sourcePath\":[\"Research\"],\"action\":\"existing\",\"categoryId\":\"cat_research\"}],\"tags\":[{\"sourceTag\":\"sqlite\",\"action\":\"renamed\",\"targetName\":\"database\"}]}'",
           response: {
@@ -3004,14 +3004,14 @@ export const apiContract = {
       method: "POST",
       path: "/import",
       tag: "Import",
-      summary: "Import a Netscape HTML bookmark export.",
+      summary: "Import a bookmark export (Netscape HTML or plain text/Markdown).",
       request: {
         body: {
           contentType: "multipart/form-data",
           description: "Multipart body with a file field plus optional duplicatePolicy JSON and remapping JSON fields.",
           schema: objectSchema(
             {
-              file: stringSchema("HTML bookmark export file"),
+              file: stringSchema("Bookmark export file (.html, .md or .txt)"),
               duplicatePolicy: stringSchema("Optional JSON duplicate policy"),
               remapping: stringSchema(
                 "Optional JSON ImportRemappingInput. Folder create mappings use sourcePath and targetPath; folder existing mappings use sourcePath and categoryId. Tag existing mappings use sourceTag and tagId; new/renamed mappings use sourceTag and targetName; skipped mappings use only sourceTag."
@@ -3030,7 +3030,7 @@ export const apiContract = {
       },
       examples: [
         {
-          title: "Import Netscape bookmarks",
+          title: "Import bookmarks",
           request:
             "curl -X POST http://127.0.0.1:3210/import \\\n  -F file=@bookmarks.html \\\n  -F 'remapping={\"folders\":[{\"sourcePath\":[\"Research\"],\"action\":\"existing\",\"categoryId\":\"cat_research\"}],\"tags\":[{\"sourceTag\":\"sqlite\",\"action\":\"renamed\",\"targetName\":\"database\"}]}'",
           response: {

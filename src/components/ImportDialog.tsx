@@ -657,7 +657,7 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
             Import Bookmarks
           </DialogTitle>
           <DialogDescription>
-            Preview the file, choose duplicate handling, then confirm the import.
+            Preview an HTML, Markdown, or plain-text bookmark file, choose duplicate handling, then confirm the import.
           </DialogDescription>
         </DialogHeader>
 
@@ -674,14 +674,14 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
               <div className="text-center">
                 <p className="text-sm font-medium">Drop your bookmark file here</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  or click to browse (.html)
+                  or click to browse (.html, .md, .txt)
                 </p>
               </div>
             </button>
             <input
               ref={fileRef}
               type="file"
-              accept=".html,.htm"
+              accept=".html,.htm,.md,.markdown,.txt"
               className="hidden"
               onChange={handleFileInput}
             />
@@ -721,7 +721,7 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
             <input
               ref={fileRef}
               type="file"
-              accept=".html,.htm"
+              accept=".html,.htm,.md,.markdown,.txt"
               className="hidden"
               onChange={handleFileInput}
             />
