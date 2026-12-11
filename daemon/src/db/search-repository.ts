@@ -103,12 +103,14 @@ export interface BookmarkFtsColumns {
   summary: string;
   tags: string;
   content: string;
+  url: string;
+  domain: string;
 }
 
 /**
  * Replace a bookmark's bookmarks_fts row with the given column values.
  *
- * FTS rows are located by rowid through bookmark_fts_rowid (migration 0026),
+ * FTS rows are located by rowid through bookmark_fts_rowid (migration 0028),
  * because bookmarks_fts.bookmark_id is UNINDEXED and filtering on it scans the
  * whole FTS table. Every writer must go through the mapping: an FTS row
  * inserted without its mapped rowid is invisible to the sync triggers.
@@ -134,9 +136,18 @@ export function replaceBookmarkFtsRow(
   if (!mapped) return false;
   db.run("DELETE FROM bookmarks_fts WHERE rowid = ?", [mapped.fts_rowid]);
   db.run(
-    `INSERT INTO bookmarks_fts (rowid, bookmark_id, title, summary, tags, content)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [mapped.fts_rowid, bookmarkId, columns.title, columns.summary, columns.tags, columns.content]
+    `INSERT INTO bookmarks_fts (rowid, bookmark_id, title, summary, tags, content, url, domain)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      mapped.fts_rowid,
+      bookmarkId,
+      columns.title,
+      columns.summary,
+      columns.tags,
+      columns.content,
+      columns.url,
+      columns.domain,
+    ]
   );
   return true;
 }
@@ -248,7 +259,7 @@ export class SearchRepository {
       .query<FtsRow, (string | number)[]>(
         `SELECT b.*,
                 snippet(bookmarks_fts, -1, '[[HL]]', '[[/HL]]', '…', 16) AS snippet,
-                bm25(bookmarks_fts, 0, 10, 5, 5, 1) AS rank
+                bm25(bookmarks_fts, 0, 10, 5, 5, 1, 2, 1) AS rank
          FROM bookmarks_fts fts
          JOIN bookmarks b ON b.id = fts.bookmark_id
          ${where}

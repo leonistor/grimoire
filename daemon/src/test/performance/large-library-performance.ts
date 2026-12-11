@@ -336,7 +336,7 @@ function captureQueryPlans(context: ReturnType<typeof createPerformanceApp>, fix
        JOIN bookmarks b ON b.id = fts.bookmark_id
        WHERE b.is_archived = 0 AND b.is_trashed = 0
          AND fts.bookmarks_fts MATCH ?
-       ORDER BY bm25(bookmarks_fts, 10, 5, 5, 1), b.created_at DESC
+       ORDER BY bm25(bookmarks_fts, 0, 10, 5, 5, 1, 2, 1), b.created_at DESC
        LIMIT ?`,
       ['"latency"', 25]
     ),

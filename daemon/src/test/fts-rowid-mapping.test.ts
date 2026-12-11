@@ -41,11 +41,29 @@ function insertBookmark(db: Database, id: string, title: string, description: st
 }
 
 function ftsRow(db: Database, id: string) {
-  return db
-    .query<{ rowid: number; title: string; summary: string; tags: string; content: string }, [string]>(
-      "SELECT rowid, title, summary, tags, content FROM bookmarks_fts WHERE bookmark_id = ?"
-    )
+  // Tests start from several old migration states; 0029 adds url/domain.
+  let hasUrlColumns = true;
+  try {
+    db.query("SELECT url FROM bookmarks_fts LIMIT 1").get();
+  } catch {
+    hasUrlColumns = false;
+  }
+  const columns = hasUrlColumns
+    ? "rowid, title, summary, tags, content, url, domain"
+    : "rowid, title, summary, tags, content";
+  interface Snapshot {
+    rowid: number;
+    title: string;
+    summary: string;
+    tags: string;
+    content: string;
+    url?: string;
+    domain?: string;
+  }
+  const rows = db
+    .query<Snapshot, [string]>(`SELECT ${columns} FROM bookmarks_fts WHERE bookmark_id = ?`)
     .all(id);
+  return rows.map((row) => ({ ...row, url: row.url ?? "", domain: row.domain ?? "" }));
 }
 
 /** Every bookmark has exactly one FTS row, at the rowid its mapping names. */
@@ -127,10 +145,10 @@ describe("bookmarks_fts rowid mapping (0026)", () => {
     const db = makeTestDb();
     insertBookmark(db, "kept", "Kept");
     const before = ftsRow(db, "kept")[0].rowid;
-    expect(replaceBookmarkFtsRow(db, "kept", { title: "T", summary: "S", tags: "g", content: "C" })).toBe(true);
-    expect(ftsRow(db, "kept")).toEqual([{ rowid: before, title: "T", summary: "S", tags: "g", content: "C" }]);
+    expect(replaceBookmarkFtsRow(db, "kept", { title: "T", summary: "S", tags: "g", content: "C", url: "", domain: "" })).toBe(true);
+    expect(ftsRow(db, "kept")).toEqual([{ rowid: before, title: "T", summary: "S", tags: "g", content: "C", url: "", domain: "" }]);
 
-    expect(replaceBookmarkFtsRow(db, "missing", { title: "T", summary: "", tags: "", content: "" })).toBe(false);
+    expect(replaceBookmarkFtsRow(db, "missing", { title: "T", summary: "", tags: "", content: "", url: "", domain: "" })).toBe(false);
     expect(ftsRow(db, "missing")).toEqual([]);
     expectMappingConsistent(db);
   });
@@ -210,10 +228,16 @@ describe("bookmarks_fts rowid mapping (0026)", () => {
 
     runMigrations(db);
 
-    expect(db.query("SELECT 1 FROM schema_migrations WHERE version = '0026'").get()).not.toBeNull();
+    expect(db.query("SELECT 1 FROM schema_migrations WHERE version = '0029'").get()).not.toBeNull();
     expectMappingConsistent(db);
-    expect(ftsRow(db, "plain")).toEqual(plainBefore);
-    expect(ftsRow(db, "drifted")).toEqual(driftedBefore);
+    // 0029 intentionally fills url/domain from bookmarks; the original indexed
+    // text (title/summary/tags/content) must stay verbatim.
+    for (const [id, before] of [["plain", plainBefore], ["drifted", driftedBefore]] as const) {
+      const { url: _oldUrl, domain: _oldDomain, ...core } = before[0];
+      expect(ftsRow(db, id)[0]).toMatchObject(core);
+      expect(ftsRow(db, id)[0].url).toContain("example.com");
+      expect(ftsRow(db, id)[0].domain).toBe("example.com");
+    }
     // Several rows for one bookmark: none is trusted, the row is rebuilt from source.
     expect(ftsRow(db, "duplicated")).toEqual([
       expect.objectContaining({ title: "Duplicated title", summary: "", tags: "", content: "Duplicated title" }),
@@ -310,7 +334,7 @@ describe("bookmarks_fts rowid mapping (0026)", () => {
       // Without allocating above MAX(bookmarks_fts.rowid) these collide with the unmapped row.
       insertBookmark(db, "c", "Gamma");
       expect(ftsRow(db, "c")).toHaveLength(1);
-      expect(replaceBookmarkFtsRow(db, "c", { title: "Gamma", summary: "", tags: "", content: "x" })).toBe(true);
+      expect(replaceBookmarkFtsRow(db, "c", { title: "Gamma", summary: "", tags: "", content: "x", url: "", domain: "" })).toBe(true);
       insertBookmark(db, "d", "Delta");
       expect(ftsRow(db, "d")).toHaveLength(1);
     });
