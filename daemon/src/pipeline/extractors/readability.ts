@@ -189,7 +189,14 @@ function readLegacyMetadata(html: string): Map<string, string> {
     onopentag(tag, attributes) {
       if (tag !== "meta") return;
       const key = (attributes.property || attributes.name || "").toLowerCase();
-      if (key !== "og:author" && key !== "og:article:published_time" && key !== "date") return;
+      if (
+        key !== "og:author" &&
+        key !== "og:article:published_time" &&
+        key !== "date" &&
+        key !== "og:description" &&
+        key !== "description" &&
+        key !== "twitter:description"
+      ) return;
       const content = attributes.content?.trim();
       if (content && !metadata.has(key)) metadata.set(key, content);
     },
@@ -217,11 +224,11 @@ export function extractWithReadability(html: string, rawHtml: string): Extractio
 
   // 4. Metadata. Only text fields are read, so any base URL will do.
   const meta = parseHTML(html, "https://example.invalid/");
-  const legacy = meta.author && meta.publishedDate ? null : readLegacyMetadata(html);
+  const legacy = readLegacyMetadata(html);
   const title = meta.title;
-  const author = meta.author ?? legacy?.get("og:author") ?? null;
+  const author = meta.author ?? legacy.get("og:author") ?? null;
   const publishedAt =
-    meta.publishedDate ?? legacy?.get("og:article:published_time") ?? legacy?.get("date") ?? null;
+    meta.publishedDate ?? legacy.get("og:article:published_time") ?? legacy.get("date") ?? null;
   const lang = meta.lang?.match(/^[a-z]{2,}/i)?.[0] ?? null;
 
   return {
@@ -232,5 +239,10 @@ export function extractWithReadability(html: string, rawHtml: string): Extractio
     publishedAt,
     wordCount: countWords(markdown),
     language: lang,
+    description:
+      legacy.get("og:description") ??
+      legacy.get("description") ??
+      legacy.get("twitter:description") ??
+      null,
   };
 }

@@ -22,6 +22,7 @@ import { Config } from "../config.js";
 import { fetchPage } from "./fetcher.js";
 import { extractContent } from "./extractor.js";
 import { enrichBookmark } from "../ai/enrichment.js";
+import { isUsableMetadataDescription, persistMetadataSummary } from "../ai/metadata-summary.js";
 import { getEmbedding, buildEmbedInput } from "../ai/embeddings.js";
 import { EmbeddingRepository } from "../db/embedding-repository.js";
 import { VocabularyRepository } from "../db/vocabulary-repository.js";
@@ -233,10 +234,17 @@ function updateFts(
   // a rename made while the job awaited the LLM/embedding must not be reverted.
   const row = db
     .query<
-      { title: string | null; summary: string | null; description: string | null },
+      {
+        title: string | null;
+        summary: string | null;
+        description: string | null;
+        url: string | null;
+        domain: string | null;
+      },
       [string]
     >(
-      `SELECT b.title AS title, bc.summary AS summary, b.description AS description
+      `SELECT b.title AS title, bc.summary AS summary, b.description AS description,
+              b.url AS url, b.domain AS domain
        FROM bookmarks b
        LEFT JOIN bookmark_content bc ON bc.bookmark_id = b.id
        WHERE b.id = ?`
@@ -251,6 +259,8 @@ function updateFts(
     summary,
     tags,
     content,
+    url: row?.url ?? fallbackTitle,
+    domain: row?.domain ?? "",
   });
 }
 
@@ -454,6 +464,19 @@ export async function runPipeline(
 
   // ── Stage 3: ai_enrich ────────────────────────────────────────────────────
   if (runtimeSettings.llmConfig) {
+    if (
+      extracted.description &&
+      isUsableMetadataDescription(extracted.description, title) &&
+      (options.replaceAiFields === true ||
+        !db.query("SELECT summary FROM bookmark_content WHERE bookmark_id = ?").get(bookmarkId))
+    ) {
+      // The page already says what it is. Use that text instead of asking the
+      // model to rewrite it, and skip the billable call entirely.
+      persistMetadataSummary(db, bookmarkId, extracted.description, {
+        preserveDescription: options.replaceAiFields !== true,
+      });
+      log.info("Pipeline: used source description as summary, skipped ai_enrich", { bookmarkId });
+    } else {
     log.info("Pipeline: ai_enrich", { bookmarkId });
     try {
       await keeper.around(() => enrichBookmark(db, runtimeSettings.llmConfig!, {
@@ -482,6 +505,7 @@ export async function runPipeline(
         error: message,
       });
       // Non-fatal: bookmark is fully usable without LLM enrichment
+    }
     }
   } else {
     log.info("Pipeline: ai_enrich skipped (LLM not configured)", {

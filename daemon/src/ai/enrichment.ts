@@ -20,19 +20,20 @@ import { VocabularyRepository } from "../db/vocabulary-repository.js";
 
 // ─── Prompt ───────────────────────────────────────────────────────────────────
 
-const PROMPT_VERSION = "enrichment-tags-v1";
+const PROMPT_VERSION = "enrichment-v3";
 
-const SYSTEM_PROMPT = `You are a librarian that specialises in technical and developer-oriented content.
+const SYSTEM_PROMPT = `You summarise saved technical pages for a developer deciding what a link is worth keeping.
 Given the title and content of a saved webpage, return a JSON object with:
-  "summary"    — 2-3 sentence plain-English summary focused on what the content is and why it matters
-  "tags"       — array of 0-7 tags chosen ONLY from the active vocabulary in the user message
+  "summary"    — 1-5 sentences naming the features, knowledge or assets at this URL and why a developer would save it; lead with concrete nouns, never with "this page is"
+  "tags"       — array of 3-6 tags chosen ONLY from the active vocabulary in the user message
   "category"   — single category name from: ["Article", "Tutorial", "Documentation", "Tool", "Library", "Video", "Discussion", "News", "Other"]
   "confidence" — float 0.0-1.0 reflecting how confident you are in the tags and category
 
 Rules:
 - Respond ONLY with valid JSON — no markdown, no preamble.
 - Every tag must be copied exactly from the active vocabulary list; never invent, translate or reformat a tag.
-- Return an empty tags array when no listed tag fits.
+- When fewer than three listed tags fit, return the closest ones rather than inventing a name.
+- Never comment on the extraction process, missing content, or uncertainty about the source. Do not write "only the title was captured", "saved content is empty", "page body was empty", "inferred from the title", "judging by the title", or "should be checked on the live page". State only what the available content supports; when only a title exists, give its concrete claim in one sentence without commentary.
 - If content is empty or too short to classify, use category "Other" and confidence 0.1.`;
 
 function buildUserMessage(title: string, content: string, activeVocabulary: string[]): string {
@@ -58,6 +59,17 @@ const VALID_CATEGORIES = new Set([
   "Article", "Tutorial", "Documentation", "Tool",
   "Library", "Video", "Discussion", "News", "Other",
 ]);
+
+// Provider output sometimes adds a caveat about thin extraction. That belongs
+// in diagnostics, not in the summary the owner reads, so strip it here.
+const SUMMARY_DISCLAIMER =
+  /(only the title|saved content is empty|page body was empty|inferred from (it|the title)|judging by the title|should be checked on the live page|can't be confirmed|may not reflect the actual)/i;
+
+function stripSummaryDisclaimers(summary: string): string {
+  const sentences = summary.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter((sentence) => !SUMMARY_DISCLAIMER.test(sentence));
+  return (kept.length > 0 ? kept.join(" ") : summary.replace(SUMMARY_DISCLAIMER, "").trim()).trim();
+}
 
 function parseResponse(raw: string): EnrichmentResponse | null {
   let parsed: unknown;
@@ -95,7 +107,7 @@ function parseResponse(raw: string): EnrichmentResponse | null {
     return null;
   }
 
-  const summary = p.summary.trim();
+  const summary = stripSummaryDisclaimers(p.summary.trim());
   if (!summary) return null;
   const confidence = Math.max(0, Math.min(1, p.confidence));
 
@@ -248,6 +260,13 @@ export async function enrichBookmark(
     // active at write time are attached; everything else is evidence-only.
     if (shouldWriteTags) {
       const { selected, rejected } = vocabularyRepo.selectActive(result.tags);
+      if (selected.length < 3) {
+        log.warn("LLM enrichment attached fewer than 3 active tags", {
+          bookmarkId,
+          selected: selected.length,
+          vocabularySize: activeTags.length,
+        });
+      }
       for (const tag of selected) {
         vocabularyRepo.attach(bookmarkId, tag.id);
       }

@@ -129,5 +129,6 @@ export async function extractFromGitHub(url: string): Promise<ExtractionResult> 
     publishedAt: repoData.pushed_at ?? null,
     wordCount: markdown.split(/\s+/).filter(Boolean).length,
     language: repoData.language?.toLowerCase() ?? null,
+    description: repoData.description ?? null,
   };
 }
