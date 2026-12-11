@@ -72,6 +72,16 @@ sudo docker compose -f /srv/tools/grimoire/compose.yaml exec -T grimoire \
   sh -lc 'cd daemon && bun run cli vocabulary prune --dry-run'
 ```
 
+## Deploy executed — 2026-12-11
+
+- Candidate tag `v1.6.0-lex.4`, image `ghcr.io/leonistor/grimoire:1.6.0-lex.4@sha256:c3d3b580f7065997fbaf08044ce5086101d2a69a0136f4f4038f2b8ff13f5dee`. Release Quality Gates passed (4/4 jobs); the Docker publish needed three reruns because of transient Docker Hub 504s on `tonistiigi/binfmt`. Earlier `.1`, `.2` and `.3` tags were superseded by red mocked-e2e gates — `.2` fixed the mock daemon origin, `.4` added the missing `/auth/status` mock that a local daemon had been masking.
+- Fleet: pre-change `fleet-backup run` returned `ok`; `stacks/grimoire/compose.yaml` pinned to the new tag and digest and committed in the servers repo as `c5d454d` (not pushed); `deploy/stacks.py`, `deploy/imagewatch.py` and `deploy/watchdog.py` applied to `server.parsedw.ink`.
+- Runtime: container is `Up (healthy)` on the pinned digest; public `/health` returns 200 with version `1.6.0`, `/bookmarks` returns 401 unauthenticated; prober's last result for `bookmarks.parsedw.ink` is success at 20:36Z; `observe.py` and `drift.py` are clean.
+- Config: production stored `ai.openrouter.model` was `anthropic/claude-haiku-5.5`; it is now `anthropic/claude-haiku-5.5:floor`, with a backup copy at `config.json.bak-20261211`, and the container was restarted. The code default alone would not have changed it.
+- Vocabulary: dry run found 2,257 deprecated attachments; `--yes` detached 2,257; a second dry run reports 0.
+- Residual: the owner confirmed the existing passkey login still works after the deploy, which matches the runbook (the signing key lives in `littleimp.db`, not in the container). A fresh `full`/`capture` token check still needs a token value. Keep the pre-change snapshot for a day, then delete it. The servers-repo pin commit remains unpushed.
+- Review queue after deploy: 258 pending `merge_categories` rows created at 2026-12-11T14:50:10Z by the **old** image, confidence 0.0016–0.788 (average 0.29). They were set to `rejected` with `resolved_at`; the queue is now 0 pending (1 accepted, 520 rejected). The merge-confidence gate from `65a6c91` is an ancestor of the deployed tag, so the new image should not recreate them.
+
 ## Owner decisions (2026-12-11, Plannotator `pn-4a342b`)
 
 1. Push the branch and tag `v1.6.0-lex.4` — approved.
