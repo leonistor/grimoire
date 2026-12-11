@@ -1,7 +1,7 @@
 // e2e/update-notification.spec.ts
 import { test, expect, type Page } from "@playwright/test";
 import { BASE } from "./api-fixtures";
-import { mockDaemonRoute } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 import type { UpdateCheckResultDto } from "../daemon/src/api/types";
 
 const UPDATE_CHECK_URL = `${BASE}/updates/check`;
@@ -11,6 +11,7 @@ const UPDATE_CHECK_URL = `${BASE}/updates/check`;
  * The health endpoint must return for the daemon to be considered online.
  */
 async function setupBaseMocks(page: Page) {
+  await mockAuthStatus(page);
   await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({
       json: { status: "ok", version: "0.0.0", uptime: 100, queueSize: 0 },

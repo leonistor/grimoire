@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { BASE, makeApiBookmark, makeHealthResponse, makeSettingsResponse } from "./api-fixtures";
-import { mockDaemonRoute } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 
 // ─── Shared fixture data ───────────────────────────────────────────────────────
 
@@ -24,6 +24,7 @@ function paginatedBookmarks(url: string, rows: unknown[]) {
 
 async function setupDaemonMocks(page: Page, bookmarks: unknown[] = []) {
   // Health
+  await mockAuthStatus(page);
   await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({ json: makeHealthResponse() })
   );
@@ -216,6 +217,7 @@ test.describe("Core bookmark journey", () => {
 
   test("archive page shows archived bookmarks", async ({ page }) => {
     const archivedBm = makeApiBookmark({ is_archived: 1 });
+    await mockAuthStatus(page);
 
     // Archive page fetches with is_archived=1
     await mockDaemonRoute(page, "/bookmarks**", (route) => {
@@ -241,6 +243,7 @@ test.describe("Core bookmark journey", () => {
 
   test("trash page shows trashed bookmarks", async ({ page }) => {
     const trashedBm = makeApiBookmark({ is_trashed: 1, trashed_at: new Date().toISOString() });
+    await mockAuthStatus(page);
 
     await mockDaemonRoute(page, "/trash", (route) =>
       route.fulfill({ json: { data: [trashedBm] } })

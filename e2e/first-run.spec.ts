@@ -1,13 +1,14 @@
 // e2e/first-run.spec.ts
 import { test, expect, type Page } from "@playwright/test";
 import { BASE, makeApiBookmark, makeHealthResponse, makeSettingsResponse } from "./api-fixtures";
-import { mockDaemonRoute } from "./api-fixtures";
+import { mockAuthStatus, mockDaemonRoute } from "./api-fixtures";
 
 async function setupBaseMocks(
   page: Page,
   bookmarks: unknown[],
   aiProvider: "openai" | "ollama" | "none" = "none"
 ) {
+  await mockAuthStatus(page);
   await mockDaemonRoute(page, "/health", (route) =>
     route.fulfill({ json: makeHealthResponse() })
   );
@@ -159,6 +160,7 @@ test.describe("First-run experience", () => {
 
 test.describe("Review Queue cold-start guard", () => {
   async function setupReviewMocks(page: Page, bookmarkTotal: number) {
+    await mockAuthStatus(page);
     await mockDaemonRoute(page, "/health", (route) =>
       route.fulfill({ json: makeHealthResponse() })
     );

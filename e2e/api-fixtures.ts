@@ -24,6 +24,22 @@ export async function mockDaemonRoute(
   await page.route(`http://localhost:3210${path}`, handler);
 }
 
+/** The app probes auth status on every boot; hand-written mocks must include it. */
+export async function mockAuthStatus(page: Page): Promise<void> {
+  await mockDaemonRoute(page, "/auth/status", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          required: false,
+          authenticated: true,
+          passkey_configured: false,
+          enrollment_required: false,
+        },
+      },
+    })
+  );
+}
+
 export function makeApiBookmark(overrides: Partial<BookmarkDto> = {}): BookmarkDto {
   return {
     id: "bm-test-1",
