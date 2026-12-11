@@ -145,4 +145,27 @@ describe("VocabularyRepository", () => {
       expect(second.deprecated).toBe(1);
     });
   });
+
+  describe("prune deprecated attachments", () => {
+    it("detaches deprecated links but keeps tags and active links", () => {
+      const active = addTag(db, "typescript");
+      const deprecated = addTag(db, "old-tool", "deprecated");
+      const bookmark = insertBookmark(db);
+      repo.attach(bookmark, active);
+      repo.attach(bookmark, deprecated);
+
+      expect(repo.countDeprecatedAttachments()).toBe(1);
+      expect(repo.detachDeprecatedAttachments()).toBe(1);
+
+      expect(repo.countDeprecatedAttachments()).toBe(0);
+      expect(
+        db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM tags").get()?.count
+      ).toBe(2);
+      expect(
+        db.query<{ count: number }, [string]>(
+          "SELECT COUNT(*) AS count FROM bookmark_tags WHERE bookmark_id = ?"
+        ).get(bookmark)?.count
+      ).toBe(1);
+    });
+  });
 });

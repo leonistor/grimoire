@@ -1255,10 +1255,40 @@ async function handleVocabularyCommand(args: string[], io: CliRuntime): Promise<
   }
   if (!command || command === "--help" || command === "-h") {
     io.stdout(
-      ["Usage:", "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]"].join("\n")
+      [
+        "Usage:",
+        "  grimoire vocabulary backfill --keep FILE (--dry-run|--yes) [--json]",
+        "  grimoire vocabulary prune (--dry-run|--yes) [--json]",
+      ].join("\n")
     );
     return command ? 0 : 2;
   }
+  if (command === "prune") {
+    const dryRun = parsed.flags.has("--dry-run");
+    const confirmed = parsed.flags.has("--yes");
+    if (dryRun === confirmed) {
+      throw new CliError("vocabulary prune requires exactly one of --dry-run or --yes", 2);
+    }
+    const json = parsed.flags.has("--json");
+    const db = getDatabase();
+    try {
+      const repo = new VocabularyRepository(db);
+      const count = repo.countDeprecatedAttachments();
+      const detached = dryRun ? count : repo.detachDeprecatedAttachments();
+      if (json) {
+        printJson(io, { dry_run: dryRun, deprecated_attachments: count, detached });
+      } else {
+        io.stdout(dryRun ? "Vocabulary prune dry run" : "Vocabulary prune applied");
+        io.stdout(`Deprecated attachments: ${count}`);
+        io.stdout(`${dryRun ? "Would detach" : "Detached"}: ${detached}`);
+        if (dryRun) io.stdout("No rows were written. Re-run with --yes to apply.");
+      }
+      return 0;
+    } finally {
+      closeDatabase();
+    }
+  }
+
   if (command !== "backfill") {
     throw new CliError(`Unknown vocabulary command: ${command}`, 2);
   }

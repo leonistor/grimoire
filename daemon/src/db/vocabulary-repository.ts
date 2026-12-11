@@ -119,6 +119,28 @@ export class VocabularyRepository {
       return buildReport(tags, keep);
     })();
   }
+
+  /** Count bookmark-to-tag links whose tag is deprecated. */
+  countDeprecatedAttachments(): number {
+    return (
+      this.db
+        .query<{ count: number }, []>(
+          `SELECT COUNT(*) AS count FROM bookmark_tags bt
+           JOIN tags t ON t.id = bt.tag_id WHERE t.status = 'deprecated'`
+        )
+        .get()?.count ?? 0
+    );
+  }
+
+  /**
+   * Detach deprecated tags from bookmarks. Tag rows, their history, and the
+   * immutable classification evidence are kept; only the visual link goes.
+   */
+  detachDeprecatedAttachments(): number {
+    return this.db.run(
+      `DELETE FROM bookmark_tags WHERE tag_id IN (SELECT id FROM tags WHERE status = 'deprecated')`
+    ).changes;
+  }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
