@@ -141,7 +141,9 @@ const DEFAULT_SETTINGS: Settings = {
     openrouter: {
       api_key: "",
       base_url: "https://openrouter.ai/api/v1",
-      model: "openai/gpt-latest",
+      // Cheapest reliable endpoint for background summaries/tags; measured against
+      // the plain slug and cheaper families in docs/research/next-tasks-2026-12-11.md.
+      model: "anthropic/claude-haiku-5.5:floor",
     },
     openai_compatible: {
       api_key: "",
