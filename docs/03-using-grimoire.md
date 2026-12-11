@@ -307,8 +307,7 @@ From Settings or the `grimoire` CLI you can create, list, verify, and restore lo
 - **Restarting after a restore on macOS.** The LaunchAgent restarts the daemon
   whenever it stops, so the restore result tells you to use
   `launchctl unload -w ~/Library/LaunchAgents/com.littleimp.daemon.plist` to
-  stop it and `launchctl load -w` on the same file to start it again. Homebrew
-  installs use `brew services stop grimoire` / `brew services restart grimoire`.
+  stop it and `launchctl load -w` on the same file to start it again.
 - **S3 upload failures.** When S3 is configured and the upload fails, the local
   snapshot is kept. Settings shows a warning, the API response includes
   `remote_error`, and `grimoire backup create` prints a warning and exits with

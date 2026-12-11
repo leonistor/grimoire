@@ -180,39 +180,12 @@ cd daemon
 
 Purge data only when you intentionally want to remove the local library. Purge
 also deletes `~/.config/littleimp/config.json` (provider API keys, S3
-credentials, PIN hash), which a Homebrew install for the same user shares:
+credentials, PIN hash):
 
 ```sh
 cd daemon
 ./install.sh --uninstall --purge
 ```
-
-### Homebrew
-
-Grimoire v1.5.0 is available through Homebrew. Homebrew is an **optional,
-secondary** install path: the one-command installer above is the primary,
-beta-validated path (macOS arm64 and Ubuntu/Debian), and Homebrew issues do not
-gate the beta. The main Grimoire repository serves as the tap; the explicit URL
-avoids requiring a separate `homebrew-grimoire` repository. Install it with:
-
-Current Homebrew releases require explicit trust for non-official taps, so
-trust only this formula:
-
-```sh
-brew trust --formula goniszewski/grimoire/grimoire
-brew tap goniszewski/grimoire https://github.com/goniszewski/grimoire.git
-brew install grimoire
-brew services start grimoire
-```
-
-Use `brew upgrade grimoire` for Homebrew upgrades. Homebrew-managed data is
-kept under `$(brew --prefix)/var/little-imp`; it is separate from the native
-`~/.local/share/littleimp` directory and is not migrated automatically.
-
-The public macOS Homebrew path passed install, service startup, reinstall,
-and uninstall checks with data preservation for v1.3.0. Upgrading from v1.2 to v1.3 was
-also validated. Linux Homebrew remains unverified; use the native Linux archive
-or Docker Compose there.
 
 ## Data, Privacy, And Security
 
@@ -227,8 +200,7 @@ Native installs keep user data under `~/.local/share/littleimp/`.
 | `~/.local/share/littleimp/restore-rollbacks/` | Pre-restore rollback copies |
 | `~/.local/share/littleimp/logs/` | Daemon logs |
 
-Runtime user settings live at `~/.config/littleimp/config.json`. Homebrew
-installs keep Homebrew-managed data under `$(brew --prefix)/var/little-imp`.
+Runtime user settings live at `~/.config/littleimp/config.json`.
 
 Grimoire is local-first and loopback-first:
 
@@ -251,15 +223,15 @@ See [SECURITY.md](./SECURITY.md) for the supported network boundary.
 
 ## Configuration
 
-The installed daemon (native, Homebrew, or Docker, all of which run with
+The installed daemon (native or Docker, both of which run with
 `NODE_ENV=production`) reads environment variables at startup and, for any
-variable that is not already set, falls back to `<DATA_DIR>/.env` (`~/.local/share/littleimp/.env`
-for native installs, `$(brew --prefix)/var/little-imp/.env` for Homebrew). Edit
-that file and restart the daemon to apply changes. Variables set by the service
-definition or the environment win over the file: the native LaunchAgent and
-systemd unit, the Homebrew service, and the Docker image pin `HOST`, `PORT`,
-`DATA_DIR`, `NODE_ENV`, and `LOG_FORMAT`, so change those in the service
-environment instead (native service files are rewritten on upgrade).
+variable that is not already set, falls back to `<DATA_DIR>/.env`
+(`~/.local/share/littleimp/.env` for native installs). Edit that file and
+restart the daemon to apply changes. Variables set by the service definition or
+the environment win over the file: the native LaunchAgent and systemd unit and
+the Docker image pin `HOST`, `PORT`, `DATA_DIR`, `NODE_ENV`, and `LOG_FORMAT`, so
+change those in the service environment instead (native service files are
+rewritten on upgrade).
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -383,16 +355,6 @@ npm run test:daemon
 npm run test:e2e
 npm run build
 ```
-
-Homebrew-specific validation requires Homebrew and performs a disposable
-install through a local tap:
-
-```sh
-npm run test:homebrew
-```
-
-`npm run test:homebrew:published` exercises
-the one-argument `brew tap goniszewski/grimoire` path.
 
 Full local quality gate:
 

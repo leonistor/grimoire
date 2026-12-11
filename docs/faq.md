@@ -62,8 +62,7 @@ era backups are not supported. See the [migration API reference](https://github.
 For source or unpacked release installs, run `daemon/install.sh --upgrade`.
 Native packaged installs can use `grimoire update install` once a reachable
 release source is configured; `littleimp` remains a compatibility alias.
-Homebrew installations should use `brew upgrade grimoire`. Settings can also
-check for update availability. The already-published v1.1.0 archive predates
+Settings can also check for update availability. The already-published v1.1.0 archive predates
 the rename and uses `littleimp` as its direct archive command.
 
 ## Does it work on Windows?

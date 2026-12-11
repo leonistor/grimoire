@@ -131,28 +131,16 @@ other sites cannot frame the UI.
 
 ### Release Artifact Verification
 
-- The intended one-command installer verifies the published SHA-256 checksum
-  before extraction.
-- Detached `.asc` signatures are required. The one-command installer verifies
-  each archive's signature against the pinned Grimoire release key and refuses
-  to run the archive's installer when no signature is published or `gpg` is
-  not installed. Setting `LITTLEIMP_ALLOW_UNSIGNED_UPGRADE=1` is an explicit
-  opt-out that falls back to checksum verification only; the checksum comes
-  from the same host as the archive, so it does not protect against a tampered
-  release.
 - The packaged `grimoire update install` flow verifies checksums, requires a
   detached signature by default (`--allow-unsigned` or
   `LITTLEIMP_ALLOW_UNSIGNED_UPGRADE=1` opts out), rejects unsafe archive
-  layouts, runs the native
-  installer in upgrade mode, and confirms `/health` reports the upgraded
-  version. The legacy `littleimp` alias has the same behavior for native
-  packaged installs; Homebrew-managed installs are upgraded with
-  `brew upgrade grimoire`.
-- The Homebrew formula uses the same release archives and verifies their
-  published SHA-256 checksums.
+  layouts, runs the native installer in upgrade mode, and confirms `/health`
+  reports the upgraded version. The legacy `littleimp` alias has the same
+  behavior for native packaged installs.
 
-Public one-command, published-artifact, and Homebrew validation must not be
-claimed while unauthenticated release URLs return `404`.
+Do not claim native-archive, one-command installer, or Homebrew release paths
+that this fork does not publish; its releases are a Docker image and a GitHub
+Release.
 
 ## Dependency Audit Exceptions
 

@@ -11,7 +11,7 @@ security decision.
 - Node.js 20 or later
 - npm
 - Git
-- Docker, only for container or installed-artifact validation
+- Docker, for container validation
 
 If your environment does not have Node.js or Bun, provision the repository's
 portable local tools:
@@ -55,9 +55,8 @@ grimoire/
   daemon/       Bun/Hono daemon, routes, SQLite repositories, pipeline, tests
   docs/         Public product, operations, API, and presentation documentation
   CONTEXT.md    Pointer to the maintainer-only task and evidence workspace
-  scripts/      Release, docs, validation, and smoke-test helpers
+  scripts/      Release, docs, and validation helpers
   e2e/          Playwright end-to-end tests
-  Formula/      In-repository Homebrew formula
 ```
 
 ## Running Tests
@@ -87,12 +86,10 @@ npm run test:e2e:install
 npm run test:e2e
 ```
 
-Release and packaging checks, when relevant:
+Release metadata check, when relevant:
 
 ```sh
-npm run release:validate
-npx vitest run scripts/homebrew-formula.test.ts
-npm run test:e2e:installed
+npm run release:metadata:check
 ```
 
 Use focused tests for narrow changes, then broaden verification when a change
@@ -153,5 +150,6 @@ recreate `tasks/` or `docs/task-reports/` in the public repository.
 4. List verification commands and any checks that could not be run.
 5. Use semantic commit messages, for example `docs: refresh public README`.
 
-Public one-command, published-artifact, and Homebrew validation must not be
-claimed while unauthenticated release URLs return `404`.
+Do not claim native-archive, one-command installer, or Homebrew release paths
+that this fork does not publish; its releases are a Docker image and a GitHub
+Release.
