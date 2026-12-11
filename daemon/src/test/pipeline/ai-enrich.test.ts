@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
 import { enrichBookmark } from "../../ai/enrichment.js";
+import type { LlmUsage } from "../../ai/llm-client.js";
 import { makeTestDb } from "../helpers/db.js";
 import { mockFetch } from "../helpers/fetch.js";
 
@@ -90,6 +91,49 @@ describe("enrichBookmark", () => {
   });
 
   // ── Happy path ──────────────────────────────────────────────────────────
+
+  it("forwards provider usage for cost metering", async () => {
+    const bookmarkId = insertBookmark(db);
+    addTag(db, "typescript");
+    const payload = JSON.stringify({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              summary: "A short summary about TypeScript.",
+              tags: ["typescript"],
+              category: "Article",
+              confidence: 0.8,
+            }),
+          },
+        },
+      ],
+      id: "gen-1",
+      provider: "Example Provider",
+      usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, cost: 0.00002 },
+    });
+    globalThis.fetch = mockFetch(
+      async () => new Response(payload, { status: 200, headers: { "content-type": "application/json" } })
+    );
+
+    const seen: LlmUsage[] = [];
+    await enrichBookmark(
+      db,
+      LLM_CONFIG,
+      { bookmarkId, title: "TypeScript Tips", content: "Some content." },
+      { onUsage: (usage) => seen.push(usage) }
+    );
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({
+      promptTokens: 100,
+      completionTokens: 40,
+      totalTokens: 140,
+      cost: 0.00002,
+      generationId: "gen-1",
+      provider: "Example Provider",
+    });
+  });
 
   it("parses valid LLM JSON and persists summary, tags, category", async () => {
     const bookmarkId = insertBookmark(db);

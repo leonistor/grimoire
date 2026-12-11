@@ -36,6 +36,19 @@ export interface ChatMessage {
   content: string;
 }
 
+/** Billable usage reported by the provider for one successful completion. */
+export interface LlmUsage {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  /** USD cost when the provider reports it (OpenRouter does, Anthropic does not). */
+  cost: number | null;
+  /** Provider generation id, usable for authoritative cost reconciliation. */
+  generationId: string | null;
+  /** Provider that actually served the request, when reported. */
+  provider: string | null;
+}
+
 export interface LlmCompletionOptions {
   jsonMode?: boolean;
   maxTokens?: number;
@@ -45,6 +58,38 @@ export interface LlmCompletionOptions {
    * provider failures.
    */
   validateContent?: (content: string) => string | null;
+  /** Receives usage from the successful response only, including retries' final attempt. */
+  onUsage?: (usage: LlmUsage) => void;
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function extractOpenAiUsage(json: unknown): LlmUsage {
+  const response = json as {
+    id?: unknown;
+    provider?: unknown;
+    usage?: {
+      prompt_tokens?: unknown;
+      completion_tokens?: unknown;
+      total_tokens?: unknown;
+      cost?: unknown;
+    };
+  };
+  const usage = response.usage ?? {};
+  return {
+    promptTokens: numberOrNull(usage.prompt_tokens),
+    completionTokens: numberOrNull(usage.completion_tokens),
+    totalTokens: numberOrNull(usage.total_tokens),
+    cost: numberOrNull(usage.cost),
+    generationId: stringOrNull(response.id),
+    provider: stringOrNull(response.provider),
+  };
 }
 
 // ─── Error types ─────────────────────────────────────────────────────────────
@@ -157,6 +202,7 @@ export async function chatCompletion(
         throw new LlmError(validationError, true);
       }
 
+      opts.onUsage?.(extractOpenAiUsage(json));
       return trimmedContent;
     } catch (err) {
 

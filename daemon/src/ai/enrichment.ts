@@ -12,7 +12,7 @@
  */
 
 import { Database } from "bun:sqlite";
-import type { LlmConfig } from "./llm-client.js";
+import type { LlmConfig, LlmUsage } from "./llm-client.js";
 import { ProviderLlmConfig, providerChatCompletion } from "./llm-provider.js";
 import { log } from "../logger.js";
 import { CategoryRow } from "../db/types.js";
@@ -164,6 +164,8 @@ export interface EnrichOptions {
    * legacy migrate / import with preserveExistingContent).
    */
   preserveDescription?: boolean;
+  /** Receives billable usage for the successful enrichment call, if any. */
+  onUsage?: (usage: LlmUsage) => void;
 }
 
 /**
@@ -198,6 +200,7 @@ export async function enrichBookmark(
       jsonMode: true,
       maxTokens: 512,
       validateContent: validateResponse,
+      onUsage: options.onUsage,
     }
   );
 

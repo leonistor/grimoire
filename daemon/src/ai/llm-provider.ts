@@ -4,6 +4,7 @@ import {
   LlmConfig,
   LlmError,
   chatCompletion,
+  type LlmUsage,
 } from "./llm-client.js";
 import { log } from "../logger.js";
 import { abortable } from "../lib/abortable.js";
@@ -147,6 +148,21 @@ async function anthropicMessages(
         });
         throw new LlmError(validationError, true);
       }
+
+      const reported = json as { id?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } };
+      const num = (value: unknown): number | null =>
+        typeof value === "number" && Number.isFinite(value) ? value : null;
+      const input = num(reported.usage?.input_tokens);
+      const output = num(reported.usage?.output_tokens);
+      const usage: LlmUsage = {
+        promptTokens: input,
+        completionTokens: output,
+        totalTokens: input !== null && output !== null ? input + output : null,
+        cost: null,
+        generationId: typeof reported.id === "string" ? reported.id : null,
+        provider: "anthropic",
+      };
+      opts.onUsage?.(usage);
 
       return content;
     } catch (err) {
