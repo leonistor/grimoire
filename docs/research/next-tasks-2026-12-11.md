@@ -34,7 +34,27 @@ Four small OpenRouter probes, one fixed bookmark-style JSON task each (`max_toke
 | `deepseek/deepseek-v4.1-flash-1017` | StepFun | 140+121 | $0.0000655 | $0.0000365 | **1.79** | valid JSON, 3 tags, 2 sentences |
 | `inclusionai/ling-3.0-flash` | Ant Digital | 110+128 | $0.0000104 | $0.0000104 | 1.00 | valid JSON, 3 tags, 1 sentence |
 
+**Owner decision (2026-12-11, reopened by the test):** `inclusionai/ling-3.0-flash` was picked from the canary, but the gated 100-bookmark run exposed a 25% failure rate, so the final slug is back for a decision after the comparison below. No slug has been written into Grimoire's defaults.
+
 **Reading:** `ling-3.0-flash` is roughly 6× cheaper than the current Haiku on this task with a clean 1.00 ratio and usable output. `:floor` on Haiku saved only ~2% here and routed to Google. DeepSeek was routed to a provider charging 1.79× its catalogue rate — the same routing variance `lane-rates.ts` reports over 30 days (`deepseek-v4.1-flash:floor` median ratios 0.42–1.5 by lane, plain `1017` 1.23). One prompt per model is a canary, not a median/p90 measurement; quality is a read of one output, not a harness. No slug is adopted until the owner picks one.
+
+## 100-bookmark comparison — 2026-12-11
+
+Two bounded runs of the same deterministic 100-bookmark sample (52 categories, 13 title-only), both from the same pre-test DB snapshot, both well under the $5 cap. The first used the dev DB; the second used a copy of the backup so both started from the same baseline.
+
+| | `inclusionai/ling-3.0-flash` | `anthropic/claude-haiku-5.5:floor` |
+|---|---|---|
+| Successful enrichments | 75/100 | 97/100 |
+| Failures | 20 empty-content, 5 invalid JSON | 3 invalid JSON |
+| Local cost | $0.00328 | $0.03330 |
+| Reconciled cost (all generation IDs) | $0.003277 | $0.033301 |
+| Summaries with caveat wording | 3 | 0 |
+| Bookmarks with fewer than 3 active tags | 9/75 | 4/97 |
+| Served by | several providers | Google for all 97 |
+
+The failures on ling were concentrated on pages with longer content (median 8,663 chars for failures vs 3,638 for successes). Haiku floor cost about 10× more but still only 3.3 cents for 100 bookmarks, with no caveat summaries and a healthier tag distribution. Raw reports: `enrichment-sample-100-report.json` and `enrichment-sample-haiku-floor-report.json` in the session temp workspace. The pre-test dev DB backup is `littleimp-pre-100-backup.db`.
+
+**Catalog refresh and research.** The daemon's live OpenRouter catalog (`GET /settings/ai-models?provider=openrouter`) returned 474 models, fetched 2026-12-11T06:52:46Z. Current public guidance treats Haiku 5.5 as a high-volume summarization model ($0.10/$0.50 per 1M) and warns that the cheapest endpoint may lack structured outputs or have poor uptime. Independent extraction tests in Oct/Nov 2026 put Haiku 5.5 near 99.7% whole-record accuracy, ahead of DeepSeek V4.1 Flash and Ministral 3 8B. Newer cheap families worth a future canary, not adopted here: `qwen/qwen4-35b-a3b` ($0.024/$0.144 per 1M, 1M context), `openai/gpt-oss-20b` (listed $0.03/$0.13, cheaper on PrimeIntellect), `z-ai/glm-5.3-flash` ($0.0399/$0.0784), and `nex-agi/nex-n2.5-mini` ($0.025/$0.10).
 
 ## Clarification: how the $5 cap is measured
 
