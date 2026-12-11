@@ -130,7 +130,7 @@ function snapshot(db: Database, bookmarkId: string): Snapshot {
     .query<{ summary: string | null; activeTags: number; category: string | null }, [string]>(
       `SELECT c.summary AS summary,
               (SELECT COUNT(*) FROM bookmark_tags bt
-                 JOIN vocabulary v ON v.id = bt.tag_id AND v.status = 'active'
+                 JOIN tags t ON t.id = bt.tag_id AND t.status = 'active'
                 WHERE bt.bookmark_id = b.id) AS activeTags,
               cat.name AS category
        FROM bookmarks b
@@ -155,8 +155,9 @@ async function reconcile(generations: string[], baseUrl: string, apiKey: string)
         failures++;
         continue;
       }
-      const body = (await res.json()) as { data?: { cost?: unknown } };
-      const cost = body.data?.cost;
+      // OpenRouter's generation endpoint reports billed cost as `usage`, not `cost`.
+      const body = (await res.json()) as { data?: { cost?: unknown; usage?: unknown } };
+      const cost = body.data?.usage ?? body.data?.cost;
       if (typeof cost === "number" && Number.isFinite(cost)) total += cost;
     } catch {
       failures++;
@@ -207,6 +208,7 @@ async function main(): Promise<void> {
   const generations: string[] = [];
   let spent = 0;
   let stopReason: string | null = null;
+  let consecutiveFailures = 0;
 
   outer: for (let offset = 0; offset < sample.length; offset += args.chunkSize) {
     const chunk = sample.slice(offset, offset + args.chunkSize);
@@ -219,17 +221,39 @@ async function main(): Promise<void> {
 
       const before = snapshot(db, row.id);
       const usages: LlmUsage[] = [];
-      await enrichBookmark(
-        db,
-        llm,
-        { bookmarkId: row.id, title: row.title, content: row.content },
-        {
-          preserveCategory: false,
-          preserveTags: false,
-          preserveDescription: false,
-          onUsage: (usage) => usages.push(usage),
+      try {
+        await enrichBookmark(
+          db,
+          llm,
+          { bookmarkId: row.id, title: row.title, content: row.content },
+          {
+            preserveCategory: false,
+            preserveTags: false,
+            preserveDescription: false,
+            onUsage: (usage) => usages.push(usage),
+          }
+        );
+      } catch (error) {
+        // A single bad provider response must not discard the whole sample or
+        // its cost accounting. Skip the row, keep going, and stop only if the
+        // provider keeps failing.
+        consecutiveFailures++;
+        items.push({
+          id: row.id,
+          url: row.url,
+          before,
+          after: snapshot(db, row.id),
+          usage: usages,
+          costUsd: 0,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        if (consecutiveFailures >= 5) {
+          stopReason = `5 consecutive provider failures — stopping early`;
+          break outer;
         }
-      );
+        continue;
+      }
+      consecutiveFailures = 0;
       const after = snapshot(db, row.id);
       const itemCost = usages.reduce((sum, usage) => sum + (usage.cost ?? 0), 0);
       if (usages.length === 0 || itemCost <= 0) {
