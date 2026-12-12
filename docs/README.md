@@ -35,6 +35,9 @@ It uses synthetic data in the browser and does not provide a hosted library.
 | Note | What it covers |
 | --- | --- |
 | [Bug and feature review, 2026-12-10](./research/bug-feature-review-2026-12-10.md) | Prioritised findings on search, tags, summaries, media and UI |
-| [Docs review, 2026-12-10](./research/docs-review-2026-12-10.md) | Adversarial claim audit of the devdocs and its limits |
+| [Docs review, 2026-12-10](./research/docs-review-2026-12-10.md) | Partial adversarial claim audit of the devdocs and its limits |
+| [Docs review, 2026-12-12](./research/docs-review-2026-12-12.md) | Full adversarial pass with a blind Lane A, findings and corrections |
+| [Next tasks, 2026-12-11](./research/next-tasks-2026-12-11.md) | Post-release queue and deferred items |
+| [Work plan, 2026-12-12](./research/work-plan-2026-12-12.md) | Scope decisions behind the current implementation changes |
 
 Repo-root references: [API.md](../API.md), [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md).
