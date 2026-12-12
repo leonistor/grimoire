@@ -420,6 +420,8 @@ function usage(): string {
     "  grimoire backup verify --file <snapshot-directory> [--json]",
     "  grimoire backup verify --encrypted --file FILE [--json] [--password-file FILE]",
     "  grimoire diagnostics [--json] [--daemon-url URL]",
+    "  grimoire bookmarks screenshot <id> [--json] [--daemon-url URL]",
+    "  grimoire bookmarks capture-missing [--limit N] [--yes] [--json] [--daemon-url URL]",
     "  grimoire auth status [--json]",
     "  grimoire auth reset --yes [--json]",
     "",
@@ -1336,6 +1338,104 @@ async function handleVocabularyCommand(args: string[], io: CliRuntime): Promise<
   }
 }
 
+async function handleBookmarksCommand(args: string[], io: CliRuntime): Promise<number> {
+  const [command, ...rest] = args;
+  if (!command || command === "--help" || command === "-h") {
+    io.stdout(usage());
+    return command ? 0 : 2;
+  }
+
+  const daemonUrlFromArgs = (parsed: ParsedArgs): string =>
+    parsed.values.get("--daemon-url") ?? io.env.LITTLEIMP_DAEMON_URL ?? DEFAULT_DAEMON_URL;
+  const authHeaders = (): Record<string, string> => {
+    const token = io.env.LITTLEIMP_TOKEN;
+    return token ? { authorization: `Bearer ${token}` } : {};
+  };
+
+  if (command === "screenshot") {
+    const parsed = parseArgs(rest, {
+      booleanFlags: ["--json"],
+      valueFlags: ["--daemon-url"],
+    });
+    if (parsed.positionals.length !== 1 || !parsed.positionals[0]) {
+      throw new CliError("Usage: grimoire bookmarks screenshot <id> [--json] [--daemon-url URL]", 2);
+    }
+    const result = await requestJson<{ data: { media_id: string; url: string } }>(
+      io,
+      `${daemonUrlFromArgs(parsed)}/bookmarks/${encodeURIComponent(parsed.positionals[0])}/screenshot`,
+      { method: "POST", headers: authHeaders() }
+    );
+    if (parsed.flags.has("--json")) printJson(io, result);
+    else io.stdout(`Screenshot saved: ${result.data.url}`);
+    return 0;
+  }
+
+  if (command !== "capture-missing") {
+    throw new CliError(`Unknown bookmarks command: ${command}`, 2);
+  }
+
+  const parsed = parseArgs(rest, {
+    booleanFlags: ["--json", "--yes"],
+    valueFlags: ["--limit", "--daemon-url"],
+  });
+  if (parsed.positionals.length > 0) {
+    throw new CliError("Usage: grimoire bookmarks capture-missing [--limit N] [--yes] [--json] [--daemon-url URL]", 2);
+  }
+  const rawLimit = parsed.values.get("--limit");
+  const limit = rawLimit === undefined ? 20 : Number(rawLimit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+    throw new CliError("--limit must be an integer between 1 and 500", 2);
+  }
+
+  const db = getDatabase();
+  let ids: string[];
+  try {
+    ids = db
+      .query<{ id: string }, [number]>(
+        `SELECT id FROM bookmarks
+         WHERE is_trashed = 0 AND page_screenshot_url IS NULL
+         ORDER BY created_at DESC
+         LIMIT ?`
+      )
+      .all(limit)
+      .map((row) => row.id);
+  } finally {
+    closeDatabase();
+  }
+
+  const asJson = parsed.flags.has("--json");
+  if (!parsed.flags.has("--yes")) {
+    if (asJson) printJson(io, { dry_run: true, selected: ids });
+    else if (ids.length === 0) io.stdout("No bookmarks without a rendered capture.");
+    else ids.forEach((id) => io.stdout(id));
+    return 0;
+  }
+
+  const daemonUrl = daemonUrlFromArgs(parsed);
+  const results: Array<{ bookmark_id: string; status: string; media_id?: string; url?: string; error?: string }> = [];
+  for (const id of ids) {
+    try {
+      const result = await requestJson<{ data: { media_id: string; url: string } }>(
+        io,
+        `${daemonUrl}/bookmarks/${encodeURIComponent(id)}/screenshot`,
+        { method: "POST", headers: authHeaders() }
+      );
+      results.push({ bookmark_id: id, status: "captured", media_id: result.data.media_id, url: result.data.url });
+      if (!asJson) io.stdout(`captured ${id} ${result.data.url}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      results.push({ bookmark_id: id, status: "failed", error: message });
+      if (!asJson) io.stderr(`failed ${id}: ${message}`);
+    }
+  }
+
+  const captured = results.filter((r) => r.status === "captured").length;
+  const summary = { requested: ids.length, captured, failed: results.length - captured };
+  if (asJson) printJson(io, { results, summary });
+  else io.stdout(`Captured ${summary.captured}/${summary.requested}; failed ${summary.failed}`);
+  return 0;
+}
+
 export async function runLittleImpCli(args: string[], options: CliIO = {}): Promise<number> {
   const io: CliRuntime = {
     env: options.env ?? process.env,
@@ -1362,6 +1462,9 @@ export async function runLittleImpCli(args: string[], options: CliIO = {}): Prom
     }
     if (command === "diagnostics") {
       return await handleDiagnosticsCommand(rest, io);
+    }
+    if (command === "bookmarks") {
+      return await handleBookmarksCommand(rest, io);
     }
     if (command === "auth") {
       return await handleAuthCommand(rest, io);
