@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertCircle,
@@ -39,6 +40,9 @@ interface ImportDialogProps {
   onImport: () => void;
 }
 
+const MAX_PASTE_BYTES = 10 * 1024 * 1024;
+
+type ImportSource = "file" | "paste";
 type ImportPhase = "idle" | "previewing" | "preview" | "uploading" | "processing" | "done" | "error";
 type FullImportDuplicatePolicy = Required<ImportDuplicatePolicy>;
 type ImportRowClassification =
@@ -335,7 +339,9 @@ function rowResultMapping(row: ImportResultRowView): string {
 export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps) {
   const [progress, setProgress] = useState(0);
   const [phase, setPhase] = useState<ImportPhase>("idle");
+  const [importSource, setImportSource] = useState<ImportSource>("file");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [pastedText, setPastedText] = useState("");
   const [duplicatePolicy, setDuplicatePolicy] = useState<FullImportDuplicatePolicy>(DEFAULT_DUPLICATE_POLICY);
   const [preview, setPreview] = useState<ImportPreviewView | null>(null);
   const [categoryOptions, setCategoryOptions] = useState<CategoryOption[]>([]);
@@ -456,12 +462,14 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
     }
   };
 
-  const handleFile = async (file: File | undefined) => {
+  const handleFile = async (file: File | undefined, source: ImportSource = "file") => {
     if (!file) return;
 
     const policy = { ...DEFAULT_DUPLICATE_POLICY };
     const emptyFolderMappings: Record<string, FolderRemapState> = {};
     const emptyTagMappings: Record<string, TagRemapState> = {};
+    setImportSource(source);
+    if (source === "file") setPastedText("");
     setSelectedFile(file);
     setPreview(null);
     setDuplicatePolicy(policy);
@@ -484,7 +492,52 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
 
   const handleDrop = (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
-    void handleFile(e.dataTransfer.files?.[0]);
+    void handleFile(e.dataTransfer.files?.[0], "file");
+  };
+
+  const resetSourceState = () => {
+    previewRequestRef.current += 1;
+    previewKeyRef.current = null;
+    setSelectedFile(null);
+    setPreview(null);
+    setPhase("idle");
+    setProgress(0);
+    setErrorMsg("");
+    setFinalProgress(null);
+    setFinalReport(null);
+  };
+
+  const switchSource = (source: ImportSource) => {
+    if (source === importSource) return;
+    resetSourceState();
+    setImportSource(source);
+    setPastedText("");
+    setDuplicatePolicy(DEFAULT_DUPLICATE_POLICY);
+    setFolderMappings({});
+    setTagMappings({});
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const handlePasteChange = (value: string) => {
+    if (value === pastedText) return;
+    setPastedText(value);
+    resetSourceState();
+  };
+
+  const previewPastedList = async () => {
+    if (!pastedText.trim()) {
+      setErrorMsg("Paste at least one bookmark line.");
+      setPhase("error");
+      return;
+    }
+    const bytes = new TextEncoder().encode(pastedText).length;
+    if (bytes > MAX_PASTE_BYTES) {
+      setErrorMsg(`Pasted text exceeds ${MAX_PASTE_BYTES / 1024 / 1024} MB limit`);
+      setPhase("error");
+      return;
+    }
+    const file = new File([pastedText], "pasted-bookmarks.txt", { type: "text/plain" });
+    await handleFile(file, "paste");
   };
 
   const handlePolicyChange = (field: keyof FullImportDuplicatePolicy, value: string) => {
@@ -623,7 +676,9 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
     if (runningImportId) watchInBackground(runningImportId);
     setPhase("idle");
     setProgress(0);
+    setImportSource("file");
     setSelectedFile(null);
+    setPastedText("");
     setDuplicatePolicy(DEFAULT_DUPLICATE_POLICY);
     setPreview(null);
     setFolderMappings({});
@@ -657,34 +712,79 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
             Import Bookmarks
           </DialogTitle>
           <DialogDescription>
-            Preview an HTML, Markdown, or plain-text bookmark file, choose duplicate handling, then confirm the import.
+            Preview a bookmark file or pasted Markdown/plain-text list, choose duplicate handling, then confirm the import.
           </DialogDescription>
         </DialogHeader>
 
         {phase === "idle" && (
-          <div className="flex flex-col items-center gap-4 py-6">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={handleDrop}
-              className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed border-border p-8 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <FileText className="h-10 w-10 text-muted-foreground" />
-              <div className="text-center">
-                <p className="text-sm font-medium">Drop your bookmark file here</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  or click to browse (.html, .md, .txt)
-                </p>
+          <div className="space-y-4 py-4">
+            <div className="flex gap-2" role="tablist" aria-label="Import source">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={importSource === "file"}
+                onClick={() => switchSource("file")}
+                className={`rounded-md border px-3 py-1.5 text-xs ${importSource === "file" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
+              >
+                File
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={importSource === "paste"}
+                onClick={() => switchSource("paste")}
+                className={`rounded-md border px-3 py-1.5 text-xs ${importSource === "paste" ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
+              >
+                Paste
+              </button>
+            </div>
+
+            {importSource === "file" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={handleDrop}
+                  className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed border-border p-8 transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <FileText className="h-10 w-10 text-muted-foreground" />
+                  <div className="text-center">
+                    <p className="text-sm font-medium">Drop your bookmark file here</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      or click to browse (.html, .md, .txt)
+                    </p>
+                  </div>
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".html,.htm,.md,.markdown,.txt"
+                  className="hidden"
+                  onChange={handleFileInput}
+                />
+              </>
+            ) : (
+              <div className="space-y-3">
+                <label htmlFor="import-paste" className="text-sm font-medium">Paste bookmarks</label>
+                <Textarea
+                  id="import-paste"
+                  value={pastedText}
+                  onChange={(event) => handlePasteChange(event.target.value)}
+                  rows={6}
+                  placeholder={"https://example.com/a\n[Bun](https://bun.sh)\nexample.com/docs"}
+                  className="font-mono text-xs"
+                />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    One URL or Markdown link per line; headings become folders.
+                  </p>
+                  <Button type="button" size="sm" disabled={!pastedText.trim()} onClick={() => void previewPastedList()}>
+                    Preview pasted links
+                  </Button>
+                </div>
               </div>
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".html,.htm,.md,.markdown,.txt"
-              className="hidden"
-              onChange={handleFileInput}
-            />
+            )}
           </div>
         )}
 
@@ -704,18 +804,24 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
                   Import Preview
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {selectedFile?.name} · {plural(preview.summary.totalRows, "row")}
+                  {importSource === "paste" ? "Pasted text" : selectedFile?.name} · {plural(preview.summary.totalRows, "row")}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto"
-                onClick={() => fileRef.current?.click()}
-              >
-                Choose another file
-              </Button>
+              {importSource === "paste" ? (
+                <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={resetSourceState}>
+                  Edit pasted list
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Choose another file
+                </Button>
+              )}
             </div>
 
             <input
@@ -1067,8 +1173,11 @@ export function ImportDialog({ open, onOpenChange, onImport }: ImportDialogProps
             {preview.warnings.length > 0 && (
               <div className="rounded-md border border-border p-3 text-xs text-muted-foreground">
                 <p className="font-medium text-foreground">Parser warnings</p>
-                <p className="mt-1">{preview.warnings[0]}</p>
-                {preview.warnings.length > 1 && <p className="mt-1">+{preview.warnings.length - 1} more</p>}
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  {preview.warnings.map((warning, index) => (
+                    <li key={`${index}-${warning}`}>{warning}</li>
+                  ))}
+                </ul>
               </div>
             )}
 
