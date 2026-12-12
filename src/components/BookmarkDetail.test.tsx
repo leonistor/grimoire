@@ -7,19 +7,6 @@ import type { UIBookmark } from "@/hooks/use-bookmarks";
 import type React from "react";
 import * as api from "@/lib/api";
 
-// The single sheet replaces the old Dialog; a keyboard-safe stand-in avoids
-// vaul's gesture layer, which jsdom cannot emulate.
-vi.mock("@/components/ui/drawer", () => ({
-  Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) => (
-    open ? <div>{children}</div> : null
-  ),
-  DrawerContent: ({ children }: { children: React.ReactNode }) => (
-    <div role="dialog">{children}</div>
-  ),
-  DrawerHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DrawerTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-}));
-
 vi.mock("./BookmarkDetailContent", () => ({
   BookmarkDetailContent: ({ bookmark }: { bookmark: UIBookmark & { content?: { markdown: string | null } | null } }) => (
     <div data-testid="detail-content">
@@ -96,6 +83,7 @@ describe("BookmarkDetail", () => {
         category_id: "cat-1",
         favicon_url: "https://example.com/favicon.ico",
         screenshot_url: null,
+        page_screenshot_url: null,
         is_pinned: 0,
         is_archived: 0,
         is_trashed: 0,
@@ -124,7 +112,7 @@ describe("BookmarkDetail", () => {
           screenshot: {
             id: "media-preview",
             kind: "screenshot",
-            url: "http://127.0.0.1:3210/media/bookmarks/bm-1/preview",
+            url: "/media/bookmarks/bm-1/preview",
             source_url: "https://example.com/preview.png",
             media_type: "image/png",
             size_bytes: 2048,
@@ -315,6 +303,7 @@ describe("BookmarkDetail", () => {
         category_id: "cat-2",
         favicon_url: null,
         screenshot_url: null,
+        page_screenshot_url: null,
         is_pinned: 1,
         is_archived: 0,
         is_trashed: 0,

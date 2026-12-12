@@ -6,11 +6,11 @@ import { UIBookmark as Bookmark, bookmarkDetailKey } from "@/hooks/use-bookmarks
 import { toast } from "@/hooks/use-toast";
 import { getBookmark } from "@/lib/api";
 import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { BookmarkDetailContent } from "./BookmarkDetailContent";
 import { PipelineBadge } from "./PipelineBadge";
 import { Button } from "@/components/ui/button";
@@ -363,20 +363,19 @@ export function BookmarkDetail({
     />
   );
 
-  // One sheet at every breakpoint: vaul presents it as a bottom sheet on small
-  // screens and as a bounded, bottom-anchored panel on desktop.
+  // One Sheet at every breakpoint: a full-height panel from the right edge.
   return (
-    <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setEditingTitle(false); setEditingUrl(false); } }}>
-      <DrawerContent className="max-h-[85vh] sm:mx-auto sm:max-w-2xl" onEscapeKeyDown={keepOpenForInlineEditEscape}>
-        <DrawerHeader className="text-left pb-2">
+    <Sheet open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setEditingTitle(false); setEditingUrl(false); } }}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl" onEscapeKeyDown={keepOpenForInlineEditEscape}>
+        <SheetHeader className="px-4 pb-2 pt-6 text-left sm:px-6">
           {headerContent}
-          <DrawerTitle className="sr-only">{bookmarkWithDetail.title}</DrawerTitle>
+          <SheetTitle className="sr-only">{bookmarkWithDetail.title}</SheetTitle>
           {editableTitle}
-        </DrawerHeader>
+        </SheetHeader>
         <div className="overflow-y-auto px-4 pb-6 sm:px-6">
           {content}
         </div>
-      </DrawerContent>
-    </Drawer>
+      </SheetContent>
+    </Sheet>
   );
 }
