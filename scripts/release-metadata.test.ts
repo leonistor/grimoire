@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkReleaseMetadata, findStaleReleasePins, publishedRelease } from "./release-metadata";
 
 const projectRoot = process.cwd();
+const publishedVersion = publishedRelease(projectRoot);
 
 function fixtureRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "grimoire-release-metadata-"));
@@ -23,7 +24,7 @@ describe("release metadata", () => {
     const root = fixtureRoot();
     try {
       expect(checkReleaseMetadata(root)).toEqual([]);
-      expect(publishedRelease(root)).toBe("1.5.0");
+      expect(publishedRelease(root)).toBe(publishedVersion);
 
       const candidate = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string };
       const daemonPath = join(root, "daemon/package.json");
@@ -42,7 +43,7 @@ describe("release metadata", () => {
     const root = fixtureRoot();
     try {
       const agentsPath = join(root, "AGENTS.md");
-      writeFileSync(agentsPath, readFileSync(agentsPath, "utf8").replace("Current published release: `1.5.0`", ""));
+      writeFileSync(agentsPath, readFileSync(agentsPath, "utf8").replace(`Current published release: \`${publishedVersion}\``, ""));
       expect(() => publishedRelease(root)).toThrow("AGENTS.md has no 'Current published release' pin");
       expect(checkReleaseMetadata(root)).toContain("AGENTS.md has no 'Current published release' pin");
     } finally {
@@ -54,7 +55,7 @@ describe("release metadata", () => {
     const root = fixtureRoot();
     try {
       const agentsPath = join(root, "AGENTS.md");
-      writeFileSync(agentsPath, readFileSync(agentsPath, "utf8").replace("Current published release: `1.5.0`", "Current published release: `0.0.0`"));
+      writeFileSync(agentsPath, readFileSync(agentsPath, "utf8").replace(`Current published release: \`${publishedVersion}\``, "Current published release: `0.0.0`"));
       expect(publishedRelease(root)).toBe("0.0.0");
       expect(checkReleaseMetadata(root).some((error) => error.includes("differs from published release 0.0.0"))).toBe(true);
     } finally {

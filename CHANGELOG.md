@@ -4,6 +4,29 @@ All notable changes to Grimoire will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.1] - 2026-12-12
+
+### Added
+- Paste Markdown or plain-text bookmark lists in Import, and paste Safari's
+  **Copy Links** directly into the Add dialog.
+- Rendered page screenshots on demand via the API and CLI, with a bounded
+  `bookmarks capture-missing` backfill command.
+- One primary image in the gallery and detail view: rendered capture, then OG
+  preview, then the built-in placeholder.
+
+### Changed
+- Bookmark detail and narrow navigation use the shadcn Sheet side panel; the
+  vaul Drawer dependency and unused primitives were removed.
+- The Neon palette replaces the earlier accent colors, with AA-contrast muted text.
+- Dev media is served through a same-origin `/media` proxy; the daemon keeps its
+  same-origin resource policy.
+
+### Fixed
+- Connection testing and enrichment for reasoning models: a completed response
+  with no text is accepted, enrichment gets 4096 tokens, DeepSeek is asked not
+  to think before categorising, and HTTP 429 is explained in Settings.
+- Orphan cleanup and re-capture no longer delete cached screenshot files.
+
 ## [1.6.0] - 2026-12-10
 
 ### Added

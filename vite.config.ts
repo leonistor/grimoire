@@ -20,6 +20,13 @@ export default defineConfig(({ mode }) => {
       hmr: {
         overlay: false,
       },
+      // Media must be same-origin because the daemon keeps CORP: same-origin.
+      proxy: {
+        "/media": {
+          target: env.VITE_DAEMON_URL || "http://127.0.0.1:3210",
+          changeOrigin: true,
+        },
+      },
     },
     plugins: [react()],
     resolve: {

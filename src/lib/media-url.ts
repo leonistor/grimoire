@@ -2,13 +2,16 @@ import { DAEMON_URL, type ApiBookmarkMediaItem, type ApiBookmarkMediaSet } from 
 
 export function normaliseDaemonMediaUrl(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (value.startsWith("/")) return `${DAEMON_URL}${value}`;
+  // Local daemon media is served from the UI's own origin: Vite proxies /media
+  // in dev, and the daemon serves the frontend and media together in production.
+  if (value.startsWith("/")) return value;
   if (value.startsWith("data:image/")) return value;
 
   try {
     const parsed = new URL(value);
     if (parsed.username || parsed.password) return null;
-    if (parsed.origin === new URL(DAEMON_URL).origin) return value;
+    const currentOrigin = typeof window !== "undefined" ? window.location.origin : new URL(DAEMON_URL).origin;
+    if (parsed.origin === currentOrigin) return value;
   } catch {
     return null;
   }
@@ -47,6 +50,33 @@ export function normaliseBookmarkMediaSet(
   return {
     favicon: media.favicon ? normaliseMediaItem(media.favicon) : null,
     screenshot: media.screenshot ? normaliseMediaItem(media.screenshot) : null,
+    page_screenshot: media.page_screenshot ? normaliseMediaItem(media.page_screenshot) : null,
     images: media.images.map(normaliseMediaItem).filter((item): item is ApiBookmarkMediaItem => item !== null),
   };
+}
+
+export const PLACEHOLDER_IMAGE_URL = `${import.meta.env.BASE_URL ?? "/"}placeholder.svg`;
+
+export type PrimaryImageKind = "page-screenshot" | "screenshot" | "placeholder";
+
+export interface PrimaryBookmarkImage {
+  url: string;
+  kind: PrimaryImageKind;
+  alt: string;
+}
+
+/** Resolve the one image shown for a bookmark: rendered capture → OG preview → placeholder. */
+export function resolvePrimaryBookmarkImage(opts: {
+  pageScreenshot?: string | null;
+  screenshot?: string | null;
+  title: string;
+  placeholderUrl?: string;
+}): PrimaryBookmarkImage {
+  if (opts.pageScreenshot) {
+    return { url: opts.pageScreenshot, kind: "page-screenshot", alt: `Rendered capture of ${opts.title}` };
+  }
+  if (opts.screenshot) {
+    return { url: opts.screenshot, kind: "screenshot", alt: `Preview of ${opts.title}` };
+  }
+  return { url: opts.placeholderUrl ?? PLACEHOLDER_IMAGE_URL, kind: "placeholder", alt: "" };
 }

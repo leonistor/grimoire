@@ -42,6 +42,11 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/daemon ./daemon
 COPY --from=builder /app/package.json ./
 
+# Install the pinned Chromium build for on-demand bookmark screenshots.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN cd /app/daemon && ./node_modules/.bin/playwright install chromium --with-deps \
+    && mkdir -p /opt/ms-playwright && chown -R littleimp:littleimp /opt/ms-playwright
+
 # Create data directory
 RUN mkdir -p /data && chown littleimp:littleimp /data
 

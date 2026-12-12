@@ -1454,6 +1454,71 @@
         "x-grimoire-source-method": "POST"
       }
     },
+    "/bookmarks/{id}/screenshot": {
+      "post": {
+        "tags": [
+          "Bookmarks"
+        ],
+        "summary": "Capture a rendered screenshot of one bookmark's page on demand.",
+        "description": "Uses a headless browser for one existing bookmark. The bookmark URL and every redirect target must be a public http(s) URL. The capture is stored as page-screenshot media and never replaces the OG preview.",
+        "operationId": "postBookmarksIdScreenshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id path parameter",
+            "schema": {
+              "type": "string",
+              "description": "id path parameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rendered page capture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageScreenshotResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bookmark not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bookmark URL is not a public http(s) URL",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Page capture failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-grimoire-source-method": "POST"
+      }
+    },
     "/bookmarks/{id}/restore": {
       "post": {
         "tags": [
@@ -5154,7 +5219,12 @@
           },
           "screenshot_url": {
             "type": "string",
-            "description": "Cached page preview media path or URL",
+            "description": "Cached OG preview image media path or URL",
+            "nullable": true
+          },
+          "page_screenshot_url": {
+            "type": "string",
+            "description": "Cached rendered page capture media path or URL",
             "nullable": true
           },
           "is_pinned": {
@@ -5246,6 +5316,7 @@
           "category_id",
           "favicon_url",
           "screenshot_url",
+          "page_screenshot_url",
           "is_pinned",
           "is_archived",
           "is_trashed",
@@ -5338,6 +5409,7 @@
             "enum": [
               "favicon",
               "screenshot",
+              "page-screenshot",
               "image"
             ]
           },
@@ -5396,9 +5468,17 @@
             ],
             "nullable": true
           },
+          "page_screenshot": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookmarkMedia"
+              }
+            ],
+            "nullable": true
+          },
           "images": {
             "type": "array",
-            "description": "Cached extracted images",
+            "description": "Cached extracted images; always empty",
             "items": {
               "$ref": "#/components/schemas/BookmarkMedia"
             }
@@ -5407,6 +5487,7 @@
         "required": [
           "favicon",
           "screenshot",
+          "page_screenshot",
           "images"
         ],
         "additionalProperties": false
@@ -5461,7 +5542,12 @@
           },
           "screenshot_url": {
             "type": "string",
-            "description": "Cached page preview media path or URL",
+            "description": "Cached OG preview image media path or URL",
+            "nullable": true
+          },
+          "page_screenshot_url": {
+            "type": "string",
+            "description": "Cached rendered page capture media path or URL",
             "nullable": true
           },
           "is_pinned": {
@@ -5564,6 +5650,7 @@
           "category_id",
           "favicon_url",
           "screenshot_url",
+          "page_screenshot_url",
           "is_pinned",
           "is_archived",
           "is_trashed",
@@ -6728,7 +6815,12 @@
           },
           "screenshot_url": {
             "type": "string",
-            "description": "Cached page preview media path or URL",
+            "description": "Cached OG preview image media path or URL",
+            "nullable": true
+          },
+          "page_screenshot_url": {
+            "type": "string",
+            "description": "Cached rendered page capture media path or URL",
             "nullable": true
           },
           "is_pinned": {
@@ -6830,6 +6922,7 @@
           "category_id",
           "favicon_url",
           "screenshot_url",
+          "page_screenshot_url",
           "is_pinned",
           "is_archived",
           "is_trashed",
@@ -11586,6 +11679,38 @@
         },
         "required": [
           "server_url"
+        ],
+        "additionalProperties": false
+      },
+      "PageScreenshotResult": {
+        "type": "object",
+        "description": "Rendered page capture stored in the local media cache",
+        "properties": {
+          "media_id": {
+            "type": "string",
+            "description": "Media cache record ID for the rendered capture"
+          },
+          "url": {
+            "type": "string",
+            "description": "Local media URL for the rendered capture"
+          }
+        },
+        "required": [
+          "media_id",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "PageScreenshotResponse": {
+        "type": "object",
+        "description": "Rendered page capture response",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PageScreenshotResult"
+          }
+        },
+        "required": [
+          "data"
         ],
         "additionalProperties": false
       },

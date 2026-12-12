@@ -49,6 +49,7 @@ function makeApiBookmark(overrides: Partial<ApiBookmark> = {}): ApiBookmark {
     category_id: null,
     favicon_url: null,
     screenshot_url: null,
+    page_screenshot_url: null,
     is_pinned: 0,
     is_archived: 0,
     is_trashed: 0,

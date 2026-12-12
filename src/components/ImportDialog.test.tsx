@@ -186,6 +186,16 @@ function uploadFile(file = new File(["<DL><p></DL>"], "bookmarks.html", { type: 
   return file;
 }
 
+function openPasteMode() {
+  fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+}
+
+function pasteBookmarks(text: string) {
+  const textarea = screen.getByLabelText(/paste bookmarks/i) as HTMLTextAreaElement;
+  fireEvent.change(textarea, { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: /preview pasted links/i }));
+}
+
 describe("ImportDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -765,5 +775,81 @@ describe("ImportDialog", () => {
     }, undefined);
     expect(screen.getAllByText("Research").length).toBeGreaterThan(0);
     expect(api.importBookmarksFile).not.toHaveBeenCalled();
+  });
+
+  it("offers file and paste modes and blocks an oversized paste", async () => {
+    render(<ImportDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />);
+
+    expect(screen.getByRole("tab", { name: "File" })).toHaveAttribute("aria-selected", "true");
+    openPasteMode();
+    expect(screen.getByRole("tab", { name: "Paste" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText(/paste bookmarks/i)).toBeInTheDocument();
+
+    const textarea = screen.getByLabelText(/paste bookmarks/i) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "x".repeat(10 * 1024 * 1024 + 1) } });
+    fireEvent.click(screen.getByRole("button", { name: /preview pasted links/i }));
+
+    expect(await screen.findByText(/exceeds 10 MB limit/)).toBeInTheDocument();
+    expect(api.previewImportBookmarksFile).not.toHaveBeenCalled();
+  });
+
+  it("previews pasted text as a text file without committing data", async () => {
+    render(<ImportDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />);
+
+    openPasteMode();
+    pasteBookmarks("# Research\n[Bun](https://bun.sh)\nexample.com/docs\n");
+
+    expect(await screen.findByText("Import Preview")).toBeInTheDocument();
+    expect(screen.getByText(/Pasted text ·/)).toBeInTheDocument();
+    const [file] = (api.previewImportBookmarksFile as ReturnType<typeof vi.fn>).mock.calls[0] as [File];
+    expect(file.name).toBe("pasted-bookmarks.txt");
+    expect(file.type).toBe("text/plain");
+    expect(api.importBookmarksFile).not.toHaveBeenCalled();
+  });
+
+  it("invalidates a stale paste preview on edit and on reopen", async () => {
+    const onOpenChange = vi.fn();
+    const view = render(<ImportDialog open onOpenChange={onOpenChange} onImport={vi.fn()} />);
+
+    openPasteMode();
+    pasteBookmarks("https://one.example.com\n");
+    expect(await screen.findByText("Import Preview")).toBeInTheDocument();
+    expect(api.previewImportBookmarksFile).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit pasted list" }));
+    expect(screen.queryByText("Import Preview")).not.toBeInTheDocument();
+    const textarea = screen.getByLabelText(/paste bookmarks/i) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "https://two.example.com\n" } });
+    expect(api.previewImportBookmarksFile).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /preview pasted links/i }));
+    expect(await screen.findByText("Import Preview")).toBeInTheDocument();
+    expect(api.previewImportBookmarksFile).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    view.rerender(<ImportDialog open onOpenChange={onOpenChange} onImport={vi.fn()} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    expect((screen.getByLabelText(/paste bookmarks/i) as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("shows every parser warning in the preview", async () => {
+    mockResolved(api.previewImportBookmarksFile, {
+      data: {
+        ...mockPreview(),
+        warnings: [
+          "Skipped non-http(s) URL on line 2: ftp://example.com",
+          "Skipped malformed URL on line 3",
+        ],
+      },
+    });
+    render(<ImportDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />);
+
+    openPasteMode();
+    pasteBookmarks("https://ok.example.com\nftp://example.com\nnot a url\n");
+
+    expect(await screen.findByText("Import Preview")).toBeInTheDocument();
+    expect(screen.getByText("Skipped non-http(s) URL on line 2: ftp://example.com")).toBeInTheDocument();
+    expect(screen.getByText("Skipped malformed URL on line 3")).toBeInTheDocument();
   });
 });

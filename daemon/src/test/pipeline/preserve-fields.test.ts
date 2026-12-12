@@ -84,6 +84,7 @@ describe("pipeline field preservation", () => {
     mediaSpy = spyOn(bookmarkMedia, "cacheBookmarkMedia").mockResolvedValue({
       favicon: null,
       screenshot: null,
+      page_screenshot: null,
       images: [],
     } as never);
   });
@@ -230,7 +231,7 @@ describe("pipeline field preservation", () => {
     mediaSpy.mockImplementation((async () => {
       // Simulates a PUT /bookmarks/:id landing during the long awaits.
       db.run("UPDATE bookmarks SET title = 'Renamed By User' WHERE id = ?", [id]);
-      return { favicon: null, screenshot: null, images: [] };
+      return { favicon: null, screenshot: null, page_screenshot: null, images: [] };
     }) as never);
     const settingsSpy = spyOn(runtimeSettings, "resolveRuntimeSettings").mockReturnValue(
       settingsWith({})

@@ -8,41 +8,6 @@ import { BookmarkDetail } from "./BookmarkDetail";
 import type { UIBookmark } from "@/hooks/use-bookmarks";
 import * as api from "@/lib/api";
 
-// vaul's pointer-gesture layer cannot run in jsdom. This stand-in keeps the part
-// under test: Escape reaches the sheet content first, and an inline editor can
-// prevent the sheet from closing. The real detail body and Combobox stay intact.
-const sheetState = vi.hoisted(() => ({
-  onOpenChange: null as ((open: boolean) => void) | null,
-}));
-
-vi.mock("@/components/ui/drawer", () => ({
-  Drawer: ({ open, children, onOpenChange }: {
-    open: boolean;
-    children: React.ReactNode;
-    onOpenChange: (open: boolean) => void;
-  }) => {
-    sheetState.onOpenChange = onOpenChange;
-    return open ? <div>{children}</div> : null;
-  },
-  DrawerContent: ({ children, onEscapeKeyDown }: {
-    children: React.ReactNode;
-    onEscapeKeyDown?: (event: KeyboardEvent) => void;
-  }) => {
-    useEffect(() => {
-      const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
-        onEscapeKeyDown?.(event);
-        if (!event.defaultPrevented) sheetState.onOpenChange?.(false);
-      };
-      document.addEventListener("keydown", handleKeyDown);
-      return () => document.removeEventListener("keydown", handleKeyDown);
-    }, [onEscapeKeyDown]);
-    return <div role="dialog">{children}</div>;
-  },
-  DrawerHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DrawerTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
-}));
-
 vi.mock("./PipelineRecoveryPanel", () => ({ PipelineRecoveryPanel: () => null }));
 vi.mock("./PipelineBadge", () => ({ PipelineBadge: () => null }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
@@ -115,7 +80,6 @@ describe("BookmarkDetail — Escape in the category editor", () => {
       mockResolvedValue: (value: unknown) => void;
     };
     createCategory.mockResolvedValue({ data: { id: "cat-new", name: "Science" } });
-    sheetState.onOpenChange = null;
   });
 
   it("cancels the edit without saving and keeps the sheet open", async () => {

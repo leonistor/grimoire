@@ -246,6 +246,7 @@ describe("pipeline index stage", () => {
     const cacheSpy = spyOn(bookmarkMedia, "cacheBookmarkMedia").mockResolvedValue({
       favicon: null,
       screenshot: null,
+      page_screenshot: null,
       images: [],
     });
     try {

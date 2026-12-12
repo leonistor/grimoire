@@ -21,14 +21,47 @@ After save, Grimoire pulls readable content when it can:
 | Stack Overflow / Stack Exchange | Question and top or accepted answer |
 | YouTube | Metadata and captions when available |
 
+## Page screenshots
+
+The gallery and bookmark detail show one primary image: a rendered page capture
+when one exists, then the `og:image` preview, then the built-in placeholder.
+Collected page images are no longer displayed or cached; the API keeps the
+`images` field for compatibility but it is always empty.
+
+To capture what a page actually looks like, request a capture on demand from the
+daemon API (`POST /bookmarks/:id/screenshot`) or the CLI:
+
+```sh
+grimoire bookmarks screenshot bm_123
+```
+
+Grimoire opens that bookmark's URL in a headless browser, saves a JPEG in the
+local media cache with provenance distinct from the preview, and returns its
+media URL. The preview image is never replaced. Private, loopback,
+credential-bearing and non-http(s) targets are refused, and so are redirects to
+them. Captures run only when requested; normal save and reprocess jobs never
+launch a browser.
+
+To fill gaps in a copied or restored library, use the bounded backfill command.
+It is a dry run until you pass `--yes`:
+
+```sh
+grimoire bookmarks capture-missing --limit 20          # list selected IDs
+grimoire bookmarks capture-missing --limit 20 --yes    # capture them
+```
+
+It selects the newest active bookmarks without a rendered capture, skips ones
+already captured, and reports each success or failure. Run it on the machine
+that holds the daemon data directory; it makes no AI-provider call.
+
 ## Organize
 
 - **Categories** — create, rename, nest (max three levels), drag to reorder or reparent
-- **Tags** — create, rename, add a short description, attach; active tags are the vocabulary AI enrichment may choose from, while deprecated tags stay on bookmarks but are not chosen. See [Vocabulary](VOCABULARY.md).
+- **Tags** — create, rename, add a short description, attach; active tags are the vocabulary AI enrichment may choose from, while deprecated tags stay on bookmarks but are not chosen. The backfill keeps a named keep-list active and deprecates every other tag; `vocabulary prune` can then detach the deprecated links. See [Vocabulary](VOCABULARY.md).
 - **Per bookmark** — title, notes, pin, read/unread, Later, archive, trash, restore, permanent delete
 - **Bulk** — select bookmarks to delete, move, or toggle Later
 - **Filters** — category, tag, domain, date, and related library filters
-- **Views** — switch between list, grid, and gallery from the library toolbar or Preferences. Gallery is an image-first masonry layout using each bookmark's cached preview image; bookmarks without one show a placeholder, and **Images only** hides them. The choice is remembered in this browser.
+- **Views** — switch between list, grid, and gallery from the library toolbar or Preferences. Gallery is an image-first masonry layout using each bookmark's primary image; bookmarks without a capture or preview show the placeholder, and **Images only** hides them. The choice is remembered in this browser.
 
 ## Later and Revisit
 
@@ -52,7 +85,10 @@ offers **Remove from Later** without marking an unread bookmark read, plus **Mov
 to Trash** using the ordinary recoverable trash. **Undo** reverses the last round
 decision and returns to that card.
 
-Optional AI can suggest summary, tags, and a broad category during ingest. When the page itself provides a specific `og:description`, `description`, or GitHub repository description, Grimoire uses that text as the summary and skips the AI summary call; short or boilerplate descriptions fall back to AI. A title-only page gets a short summary derived from the title, with no claim about content that was not captured.
+Optional AI can suggest summary, tags, and a broad category during ingest. When the page itself provides a specific `og:description`, `description`, or GitHub repository description, Grimoire uses that text as the summary and skips the AI summary call; short or boilerplate descriptions fall back to AI. With an AI provider
+configured, a title-only page gets a short summary derived from the title, with
+no claim about content that was not captured. Without a provider, no summary is
+generated for a page whose own metadata is unusable.
 
 When an **embedding** provider is configured, an organization agent may propose duplicates or similar categories; review them in **Review Queue**. Suspected duplicates are never moved to Trash unless you accept the suggestion. Review Queue is for organization suggestions, not a per-bookmark classification queue.
 
@@ -163,7 +199,18 @@ Android only lists installed web apps in the Share menu, which is why HTTPS is
 required. Shared links go through the same access as the web UI; no token is
 stored on the phone.
 
-You can also import a Netscape/HTML bookmark export from your browser, and export your library as JSON or CSV.
+You can also import a Netscape/HTML bookmark export from your browser, paste a
+plain-text or Markdown list directly into **Import**, and export your library as
+JSON or CSV.
+
+### Pasting a bookmark list
+
+Choose the **Paste** tab in the Import dialog and enter one entry per line:
+a full `http(s)` URL, a bare domain such as `example.com/docs`, or a Markdown
+link like `[MDN](https://developer.mozilla.org)`. `#` headings and `HD:` lines
+become folder hints. Choose **Preview pasted links** to review the rows; the
+preview lists any skipped line with its reason before anything is saved. Pasting
+never changes the library until you confirm the import.
 
 ### Importing from Shaarli, Linkding, Pinboard and others
 

@@ -28,6 +28,7 @@ function makeApiBookmark(overrides: Partial<ApiBookmark> = {}): ApiBookmark {
     category_id: null,
     favicon_url: null,
     screenshot_url: null,
+    page_screenshot_url: null,
     is_pinned: 0,
     is_archived: 0,
     is_trashed: 0,
@@ -488,7 +489,7 @@ describe("useBookmarks — data normalisation", () => {
     const { result } = renderHook(() => useBookmarks(), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.bookmarks[0].favicon).toBe("http://127.0.0.1:3210/media/bookmarks/bm-1/icon");
+    expect(result.current.bookmarks[0].favicon).toBe("/media/bookmarks/bm-1/icon");
   });
 });
 

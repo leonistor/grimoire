@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ExternalLink, Copy, Calendar, Globe, Tag, FolderOpen, Pencil, Check, X, Pin, PinOff, Archive, BookOpen, BookDashed, NotebookPen, BookmarkCheck, BookmarkX, Clock, FileText, Info, Images } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { openBookmarkExternal, recordBookmarkOpenExternal, type RecordedOpenMetrics } from "@/lib/bookmark-open";
+import { resolvePrimaryBookmarkImage } from "@/lib/media-url";
 import { isSafeExternalBookmarkUrl } from "@/lib/safe-url";
 import { format } from "date-fns";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -111,6 +112,7 @@ export function BookmarkDetailContent({
   const [notesRestored, setNotesRestored] = useState(false);
   const notesDraftKey = editDraftKey(bookmark.id, "notes");
   const [hiddenMediaIds, setHiddenMediaIds] = useState<Set<string>>(new Set());
+  const [failedPrimaryUrl, setFailedPrimaryUrl] = useState<string | null>(null);
   const [openMetrics, setOpenMetrics] = useState({
     opened_count: bookmark.opened_count,
     last_opened_at: bookmark.last_opened_at,
@@ -127,12 +129,15 @@ export function BookmarkDetailContent({
     content?.extracted_at
   );
   const media = bookmark.media;
-  const mediaImages = [
-    ...(media?.screenshot ? [media.screenshot] : []),
-    ...(media?.images ?? []),
-  ].filter((item) => !hiddenMediaIds.has(item.id));
+  const visibleMediaUrl = (item: { id: string; url: string } | null): string | null =>
+    item && !hiddenMediaIds.has(item.id) && item.url !== failedPrimaryUrl ? item.url : null;
+  const primaryImage = resolvePrimaryBookmarkImage({
+    pageScreenshot: visibleMediaUrl(media?.page_screenshot ?? null),
+    screenshot: visibleMediaUrl(media?.screenshot ?? null),
+    title: bookmark.title,
+  });
   const faviconMedia = media?.favicon && !hiddenMediaIds.has(media.favicon.id) ? media.favicon : null;
-  const hasMedia = Boolean(faviconMedia || mediaImages.length > 0);
+  const hasMedia = Boolean(faviconMedia || primaryImage);
 
   const formatDateOnly = (value: string) => {
     const date = new Date(value);
@@ -150,6 +155,7 @@ export function BookmarkDetailContent({
       last_opened_at: bookmark.last_opened_at,
     });
     setHiddenMediaIds(new Set());
+    setFailedPrimaryUrl(null);
   }, [bookmark.id, bookmark.opened_count, bookmark.last_opened_at]);
 
   // Offer back an unsaved notes edit (crash, accidental close) when this bookmark is shown again.
@@ -320,21 +326,17 @@ export function BookmarkDetailContent({
                 />
               </div>
             )}
-            {mediaImages.length > 0 && (
-              <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-                {mediaImages.map((item) => (
-                  <div key={item.id} className="min-w-0 overflow-hidden rounded-md border bg-muted/20">
-                    <img
-                      src={item.url}
-                      alt={item.alt || (item.kind === "screenshot" ? `${bookmark.title} preview` : "Extracted image")}
-                      className="aspect-video w-full object-cover"
-                      loading="lazy"
-                      onError={() => setHiddenMediaIds((ids) => new Set(ids).add(item.id))}
-                    />
-                  </div>
-                ))}
+            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="min-w-0 overflow-hidden rounded-md border bg-muted/20">
+                <img
+                  src={primaryImage.url}
+                  alt={primaryImage.alt}
+                  className="aspect-video w-full object-cover"
+                  loading="lazy"
+                  onError={() => setFailedPrimaryUrl(primaryImage.url)}
+                />
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}

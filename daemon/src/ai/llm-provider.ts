@@ -92,9 +92,10 @@ async function anthropicMessages(
 ): Promise<string> {
   const url = anthropicMessagesUrl(config.baseUrl);
   const body = anthropicRequestBody(config, messages, opts);
+  const maxAttempts = opts.connectionTest ? 1 : MAX_ATTEMPTS;
   let lastErr: LlmError | null = null;
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -118,7 +119,7 @@ async function anthropicMessages(
           status: res.status,
           model: config.model,
         });
-        if (attempt < MAX_ATTEMPTS) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+        if (attempt < maxAttempts) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
         continue;
       }
 
@@ -135,6 +136,7 @@ async function anthropicMessages(
       }
 
       const content = anthropicText(json);
+      if (opts.connectionTest) return "";
       if (!content) {
         throw new LlmError("Anthropic returned empty content", true);
       }
@@ -170,14 +172,14 @@ async function anthropicMessages(
       if (err instanceof LlmError) {
         if (!err.retryable) throw err;
         lastErr = err;
-        if (attempt < MAX_ATTEMPTS) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+        if (attempt < maxAttempts) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
         continue;
       }
 
       const msg = err instanceof Error ? err.message : String(err);
       lastErr = new LlmError(`Request timeout/network error: ${msg}`, true);
       log.warn("Anthropic request error (retryable)", { attempt, error: msg, model: config.model });
-      if (attempt < MAX_ATTEMPTS) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
+      if (attempt < maxAttempts) await sleep(BASE_DELAY_MS * 2 ** (attempt - 1));
     } finally {
       // Cleared only after the body is read: the deadline covers the whole response.
       clearTimeout(timer);
@@ -203,7 +205,7 @@ export async function testProviderConnection(config: ProviderLlmConfig): Promise
     await providerChatCompletion(
       config,
       [{ role: "user", content: "ping" }],
-      { maxTokens: 1 }
+      { maxTokens: 16, connectionTest: true }
     );
   } catch (err) {
     if (err instanceof LlmError && err.message.startsWith("HTTP 400:")) {

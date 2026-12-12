@@ -7,7 +7,7 @@
 <br>
 
 [![Quality Gates](https://github.com/leonistor/grimoire/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/leonistor/grimoire/actions/workflows/quality.yml)
-![Release target](https://img.shields.io/badge/release-1.6.0-7c3aed)
+![Release target](https://img.shields.io/badge/release-1.6.1-7c3aed)
 ![Bun 1.x](https://img.shields.io/badge/Bun-1.x-black)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
@@ -44,7 +44,7 @@ The screenshots below use synthetic demo data.
 
 | Library | Search | Bookmark detail |
 | --- | --- | --- |
-| ![Grimoire library list with categories, domains, tags, and processing badges](./docs/assets/library-list-overview.png) | ![Search overlay with a design query against the bookmark library](./docs/assets/ai-command-palette-search-state.png) | ![Bookmark detail drawer showing notes, tags, category, actions, and related bookmarks](./docs/assets/bookmark-detail-standard.png) |
+| ![Grimoire library list with categories, domains, tags, and processing badges](./docs/assets/library-list-overview.png) | ![Search overlay with a design query against the bookmark library](./docs/assets/ai-command-palette-search-state.png) | ![Bookmark detail sheet showing notes, tags, category, actions, and related bookmarks](./docs/assets/bookmark-detail-standard.png) |
 
 | Settings and browser integration | Import flow | Mobile library |
 | --- | --- | --- |

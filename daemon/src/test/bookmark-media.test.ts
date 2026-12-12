@@ -138,8 +138,7 @@ describe("bookmark media cache", () => {
 
     expect(media.favicon?.url).toStartWith(`/media/bookmarks/${bookmark.id}/`);
     expect(media.screenshot?.url).toStartWith(`/media/bookmarks/${bookmark.id}/`);
-    expect(media.images).toHaveLength(2);
-    expect(media.images[0]?.alt).toBe("One");
+    expect(media.images).toEqual([]);
 
     const updated = db
       .query<{ favicon_url: string | null; screenshot_url: string | null }, [string]>(
@@ -154,7 +153,7 @@ describe("bookmark media cache", () => {
         "SELECT kind, cache_path, size_bytes FROM bookmark_media WHERE bookmark_id = ? ORDER BY kind, display_order"
       )
       .all(bookmark.id);
-    expect(rows.map((row) => row.kind)).toEqual(["favicon", "image", "image", "screenshot"]);
+    expect(rows.map((row) => row.kind)).toEqual(["favicon", "screenshot"]);
     expect(rows.every((row) => row.size_bytes > 0)).toBe(true);
     for (const row of rows) {
       expect(existsSync(join(dataDir, row.cache_path))).toBe(true);
@@ -183,7 +182,7 @@ describe("bookmark media cache", () => {
       },
     });
 
-    expect(calls).toBe(1);
+    expect(calls).toBe(0);
     expect(media.favicon).toBeNull();
     expect(media.images).toEqual([]);
     const count = db
@@ -258,15 +257,14 @@ describe("bookmark media cache", () => {
     expect(count).toBe(0);
   });
 
-  it("deduplicates media candidates that resolve to the same final URL", async () => {
+  it("does not cache collected image candidates", async () => {
     const bookmark = repo.create("https://example.com/article", "Example");
+    let calls = 0;
 
-    globalThis.fetch = mockFetch(async () =>
-      imageResponse({
-        url: "https://cdn.example.com/shared-preview.png",
-        contentType: "image/png",
-      })
-    );
+    globalThis.fetch = mockFetch(async () => {
+      calls += 1;
+      return imageResponse({ url: "https://cdn.example.com/shared-preview.png", contentType: "image/png" });
+    });
 
     const media = await cacheBookmarkMedia(db, {
       bookmarkId: bookmark.id,
@@ -281,8 +279,13 @@ describe("bookmark media cache", () => {
       },
     });
 
-    expect(media.images).toHaveLength(1);
-    expect(media.images[0]?.source_url).toBe("https://cdn.example.com/shared-preview.png");
+    expect(calls).toBe(0);
+    expect(media.images).toEqual([]);
+    expect(
+      db.query<{ count: number }, [string]>(
+        "SELECT COUNT(*) AS count FROM bookmark_media WHERE bookmark_id = ?"
+      ).get(bookmark.id)!.count
+    ).toBe(0);
   });
 
   it("permanent delete removes cached media files", async () => {
@@ -422,10 +425,10 @@ describe("bookmark media cache", () => {
         "SELECT source_url, kind FROM bookmark_media WHERE bookmark_id = ?"
       )
       .all(bookmark.id);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(2);
     expect(rows.some((r) => r.source_url.startsWith("legacy://"))).toBe(true);
     expect(rows.some((r) => r.source_url === "https://cdn.example.com/live-screenshot.png")).toBe(true);
-    expect(rows.some((r) => r.source_url === "https://cdn.example.com/live-image.png")).toBe(true);
+    expect(rows.some((r) => r.source_url === "https://cdn.example.com/live-image.png")).toBe(false);
     expect(rows.some((r) => r.source_url === "https://cdn.example.com/live-favicon.png")).toBe(false);
   });
 });
