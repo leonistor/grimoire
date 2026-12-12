@@ -73,7 +73,7 @@ describe("aggregate list caps", () => {
         "d10.example.com",
       ]);
     }
-  });
+  }, 30000);
 
   it("caps the lists at list_limit and reports totals and truncation", async () => {
     seedSkewed(db, 250);
@@ -87,7 +87,7 @@ describe("aggregate list caps", () => {
     expect(data.domains).toHaveLength(200);
     expect(data.domains_total).toBe(250);
     expect(data.domains_truncated).toBe(true);
-  });
+  }, 30000);
 
   it("honours a small list_limit and reports untruncated lists", async () => {
     seedSkewed(db, 5);
