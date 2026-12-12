@@ -16,6 +16,10 @@ import { JobStatus } from "../types/job.js";
 import { dismissPipelineFailure, getPipelineFailure } from "../pipeline/failures.js";
 import { Config } from "../config.js";
 import { listBookmarkMedia } from "../media/bookmark-media.js";
+import {
+  PageScreenshotError,
+  captureBookmarkPageScreenshot,
+} from "../media/page-screenshot.js";
 import { parseBookmarkRouteFilters, parseBookmarkRouteSort } from "./bookmark-filter-query.js";
 
 interface BookmarksDeps {
@@ -569,6 +573,27 @@ export function createBookmarksRoute(deps: BookmarksDeps): Hono {
         status_url: jobIds.length > 0 ? `/reprocess/${batchId}` : null,
       },
     }, 202);
+  });
+
+  // POST /bookmarks/:id/screenshot — capture a rendered page image on demand
+  router.post("/bookmarks/:id/screenshot", async (c) => {
+    try {
+      const result = await captureBookmarkPageScreenshot(deps.db, {
+        bookmarkId: c.req.param("id"),
+        dataDir: deps.dataDir ?? Config.DATA_DIR,
+      });
+      return c.json({ data: { media_id: result.mediaId, url: result.url } });
+    } catch (err) {
+      if (err instanceof PageScreenshotError) {
+        const title = err.status === 404 ? "Not Found" : err.status === 422 ? "Unprocessable Entity" : "Internal Server Error";
+        return problem(c, err.status, title, err.message);
+      }
+      log.error("Page screenshot route failed", {
+        bookmarkId: c.req.param("id"),
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return problem(c, 500, "Internal Server Error", "Page capture failed");
+    }
   });
 
   // POST /bookmarks/:id/failure/dismiss — hide the current non-blocking failure

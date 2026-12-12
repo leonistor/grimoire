@@ -110,6 +110,7 @@ describe("pipeline updated_at for legacy-migrated bookmarks", () => {
     mediaSpy = spyOn(bookmarkMedia, "cacheBookmarkMedia").mockResolvedValue({
       favicon: null,
       screenshot: null,
+      page_screenshot: null,
       images: [],
     } as never);
     settingsSpy = spyOn(runtimeSettings, "resolveRuntimeSettings").mockReturnValue(settingsWith(true));

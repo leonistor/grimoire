@@ -133,7 +133,12 @@
         },
         "screenshot_url": {
           "type": "string",
-          "description": "Cached page preview media path or URL",
+          "description": "Cached OG preview image media path or URL",
+          "nullable": true
+        },
+        "page_screenshot_url": {
+          "type": "string",
+          "description": "Cached rendered page capture media path or URL",
           "nullable": true
         },
         "is_pinned": {
@@ -225,6 +230,7 @@
         "category_id",
         "favicon_url",
         "screenshot_url",
+        "page_screenshot_url",
         "is_pinned",
         "is_archived",
         "is_trashed",
@@ -316,6 +322,7 @@
           "enum": [
             "favicon",
             "screenshot",
+            "page-screenshot",
             "image"
           ]
         },
@@ -366,9 +373,13 @@
           "ref": "BookmarkMedia",
           "nullable": true
         },
+        "page_screenshot": {
+          "ref": "BookmarkMedia",
+          "nullable": true
+        },
         "images": {
           "type": "array",
-          "description": "Cached extracted images",
+          "description": "Cached extracted images; always empty",
           "items": {
             "ref": "BookmarkMedia"
           }
@@ -377,6 +388,7 @@
       "required": [
         "favicon",
         "screenshot",
+        "page_screenshot",
         "images"
       ],
       "additionalProperties": false,
@@ -431,7 +443,12 @@
         },
         "screenshot_url": {
           "type": "string",
-          "description": "Cached page preview media path or URL",
+          "description": "Cached OG preview image media path or URL",
+          "nullable": true
+        },
+        "page_screenshot_url": {
+          "type": "string",
+          "description": "Cached rendered page capture media path or URL",
           "nullable": true
         },
         "is_pinned": {
@@ -530,6 +547,7 @@
         "category_id",
         "favicon_url",
         "screenshot_url",
+        "page_screenshot_url",
         "is_pinned",
         "is_archived",
         "is_trashed",
@@ -1681,7 +1699,12 @@
         },
         "screenshot_url": {
           "type": "string",
-          "description": "Cached page preview media path or URL",
+          "description": "Cached OG preview image media path or URL",
+          "nullable": true
+        },
+        "page_screenshot_url": {
+          "type": "string",
+          "description": "Cached rendered page capture media path or URL",
           "nullable": true
         },
         "is_pinned": {
@@ -1783,6 +1806,7 @@
         "category_id",
         "favicon_url",
         "screenshot_url",
+        "page_screenshot_url",
         "is_pinned",
         "is_archived",
         "is_trashed",
@@ -6566,6 +6590,38 @@
       "additionalProperties": false,
       "description": "Request to generate a Share Sheet shortcut for Apple Shortcuts"
     },
+    "PageScreenshotResult": {
+      "type": "object",
+      "properties": {
+        "media_id": {
+          "type": "string",
+          "description": "Media cache record ID for the rendered capture"
+        },
+        "url": {
+          "type": "string",
+          "description": "Local media URL for the rendered capture"
+        }
+      },
+      "required": [
+        "media_id",
+        "url"
+      ],
+      "additionalProperties": false,
+      "description": "Rendered page capture stored in the local media cache"
+    },
+    "PageScreenshotResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "ref": "PageScreenshotResult"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "Rendered page capture response"
+    },
     "McpErrorResponse": {
       "type": "object",
       "properties": {
@@ -6982,6 +7038,7 @@
                 "category_id": null,
                 "favicon_url": null,
                 "screenshot_url": null,
+                "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                 "is_pinned": 0,
                 "is_archived": 0,
                 "is_trashed": 0,
@@ -7297,6 +7354,7 @@
                   "category_id": "cat_ai",
                   "favicon_url": "/media/bookmarks/bm_123/favicon",
                   "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+                  "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                   "is_pinned": 0,
                   "is_archived": 0,
                   "is_trashed": 0,
@@ -7557,6 +7615,7 @@
                 "category_id": "cat_ai",
                 "favicon_url": "/media/bookmarks/bm_123/favicon",
                 "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+                "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                 "is_pinned": 0,
                 "is_archived": 0,
                 "is_trashed": 0,
@@ -7722,6 +7781,7 @@
                 "category_id": "cat_ai",
                 "favicon_url": "/media/bookmarks/bm_123/favicon",
                 "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+                "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                 "is_pinned": 0,
                 "is_archived": 0,
                 "is_trashed": 0,
@@ -7773,6 +7833,58 @@
         },
         "404": {
           "description": "Bookmark not found",
+          "contentType": "application/problem+json",
+          "schema": {
+            "ref": "ProblemDetails"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/bookmarks/:id/screenshot",
+      "tag": "Bookmarks",
+      "summary": "Capture a rendered screenshot of one bookmark's page on demand.",
+      "description": "Uses a headless browser for one existing bookmark. The bookmark URL and every redirect target must be a public http(s) URL. The capture is stored as page-screenshot media and never replaces the OG preview.",
+      "request": {
+        "pathParams": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "id path parameter"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Rendered page capture",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "PageScreenshotResponse"
+          }
+        },
+        "404": {
+          "description": "Bookmark not found",
+          "contentType": "application/problem+json",
+          "schema": {
+            "ref": "ProblemDetails"
+          }
+        },
+        "422": {
+          "description": "Bookmark URL is not a public http(s) URL",
+          "contentType": "application/problem+json",
+          "schema": {
+            "ref": "ProblemDetails"
+          }
+        },
+        "500": {
+          "description": "Page capture failed",
           "contentType": "application/problem+json",
           "schema": {
             "ref": "ProblemDetails"
@@ -8367,6 +8479,7 @@
                   "category_id": "cat_ai",
                   "favicon_url": "/media/bookmarks/bm_123/favicon",
                   "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+                  "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                   "is_pinned": 0,
                   "is_archived": 0,
                   "is_trashed": 0,
@@ -10675,6 +10788,7 @@
                   "category_id": "cat_ai",
                   "favicon_url": null,
                   "screenshot_url": null,
+                  "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
                   "is_pinned": 0,
                   "is_archived": 0,
                   "is_trashed": 0,

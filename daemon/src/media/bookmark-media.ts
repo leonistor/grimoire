@@ -34,6 +34,7 @@ export interface BookmarkMediaItem {
 export interface BookmarkMediaSet {
   favicon: BookmarkMediaItem | null;
   screenshot: BookmarkMediaItem | null;
+  page_screenshot: BookmarkMediaItem | null;
   images: BookmarkMediaItem[];
 }
 
@@ -175,7 +176,8 @@ export function listBookmarkMedia(db: Database, bookmarkId: string): BookmarkMed
   return {
     favicon: items.find((item) => item.kind === "favicon") ?? null,
     screenshot: items.find((item) => item.kind === "screenshot") ?? null,
-    images: items.filter((item) => item.kind === "image"),
+    page_screenshot: items.find((item) => item.kind === "page-screenshot") ?? null,
+    images: [],
   };
 }
 
@@ -183,7 +185,7 @@ function cacheRoot(dataDir: string): string {
   return resolve(dataDir, MEDIA_CACHE_DIR);
 }
 
-function resolveCachePath(dataDir: string, cachePath: string): string {
+export function resolveCachePath(dataDir: string, cachePath: string): string {
   const root = cacheRoot(dataDir);
   const absolute = resolve(dataDir, cachePath);
   if (absolute !== root && !absolute.startsWith(`${root}${sep}`)) {
@@ -238,7 +240,7 @@ function extensionFor(mediaType: string, sourceUrl: string): string {
   }
 }
 
-function sourceHash(sourceUrl: string): string {
+export function sourceHash(sourceUrl: string): string {
   return createHash("sha256").update(sourceUrl).digest("hex").slice(0, 16);
 }
 
@@ -439,15 +441,16 @@ export async function cacheBookmarkMedia(
   const bookmark = db
     .query<{ id: string }, [string]>("SELECT id FROM bookmarks WHERE id = ?")
     .get(opts.bookmarkId);
-  if (!bookmark) return { favicon: null, screenshot: null, images: [] };
+  if (!bookmark) return { favicon: null, screenshot: null, page_screenshot: null, images: [] };
 
   // Re-fetch must not wipe curated migrated media (`legacy://…`).
   deleteLiveBookmarkMediaCache(db, opts.dataDir, opts.bookmarkId);
 
+  // Collected page images are no longer cached. Only the favicon and the OG
+  // preview remain; rendered captures are stored by the explicit capture path.
   const candidates = [
     opts.candidates.favicon,
     opts.candidates.screenshot,
-    ...opts.candidates.images.slice(0, MEDIA_CACHE_LIMITS.maxImagesPerBookmark),
   ].filter((candidate): candidate is BookmarkMediaCandidate => candidate !== null);
 
   const bookmarkDir = join(MEDIA_CACHE_DIR, "bookmarks", opts.bookmarkId);
@@ -463,14 +466,6 @@ export async function cacheBookmarkMedia(
       .map((row) => row.kind)
   );
 
-  let imageOrder =
-    db
-      .query<{ m: number | null }, [string]>(
-        `SELECT MAX(display_order) AS m FROM bookmark_media
-         WHERE bookmark_id = ? AND kind = 'image'`
-      )
-      .get(opts.bookmarkId)?.m ?? -1;
-  imageOrder += 1;
   const insertedSourceKeys = new Set<string>();
   for (const candidate of candidates) {
     // Keep migrated favicon/screenshot as the bookmark's primary media.
@@ -489,7 +484,7 @@ export async function cacheBookmarkMedia(
     insertedSourceKeys.add(sourceKey);
 
     const id = randomUUID();
-    const displayOrder = candidate.kind === "image" ? imageOrder++ : 0;
+    const displayOrder = 0;
     const cachePath = join(
       bookmarkDir,
       `${candidate.kind}-${displayOrder}-${sourceHash(fetched.finalUrl)}${extensionFor(fetched.mediaType, fetched.finalUrl)}`

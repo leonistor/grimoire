@@ -152,6 +152,7 @@ export interface ApiBookmark {
   category_id: BookmarkDto["category_id"];
   favicon_url: BookmarkDto["favicon_url"];
   screenshot_url: BookmarkDto["screenshot_url"];
+  page_screenshot_url: BookmarkDto["page_screenshot_url"];
   is_pinned: BookmarkDto["is_pinned"];
   is_archived: BookmarkDto["is_archived"];
   is_trashed: BookmarkDto["is_trashed"];
@@ -168,7 +169,7 @@ export interface ApiBookmark {
 
 export interface ApiBookmarkMediaItem {
   id: string;
-  kind: "favicon" | "screenshot" | "image";
+  kind: "favicon" | "screenshot" | "page-screenshot" | "image";
   url: string;
   source_url: string;
   media_type: string;
@@ -179,6 +180,7 @@ export interface ApiBookmarkMediaItem {
 export interface ApiBookmarkMediaSet {
   favicon: ApiBookmarkMediaItem | null;
   screenshot: ApiBookmarkMediaItem | null;
+  page_screenshot: ApiBookmarkMediaItem | null;
   images: ApiBookmarkMediaItem[];
 }
 

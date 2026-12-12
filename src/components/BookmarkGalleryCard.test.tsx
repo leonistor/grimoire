@@ -48,13 +48,23 @@ describe("BookmarkGalleryCard", () => {
     expect(onClick).toHaveBeenCalledWith(bookmark);
   });
 
-  it("shows a placeholder without an image and after an image load error", () => {
-    const { rerender } = render(<BookmarkGalleryCard bookmark={makeBookmark({ screenshot: null })} onClick={vi.fn()} />);
-    expect(screen.getByTestId("gallery-placeholder")).toBeInTheDocument();
+  it("shows the placeholder image without a capture or preview and after a load error", () => {
+    const { container, rerender } = render(<BookmarkGalleryCard bookmark={makeBookmark({ screenshot: null })} onClick={vi.fn()} />);
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("placeholder.svg");
 
     rerender(<BookmarkGalleryCard bookmark={makeBookmark({ id: "bm-2" })} onClick={vi.fn()} />);
     fireEvent.error(screen.getByAltText("Preview of Sunset photo"));
-    expect(screen.getByTestId("gallery-placeholder")).toBeInTheDocument();
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("placeholder.svg");
+  });
+
+  it("prefers the rendered capture over the OG preview", () => {
+    render(<BookmarkGalleryCard bookmark={makeBookmark({
+      pageScreenshot: "http://127.0.0.1:3210/media/bookmarks/bm-1/capture",
+    })} onClick={vi.fn()} />);
+    expect(screen.getByAltText("Rendered capture of Sunset photo")).toHaveAttribute(
+      "src",
+      "http://127.0.0.1:3210/media/bookmarks/bm-1/capture"
+    );
   });
 
   it("toggles selection instead of opening in selection mode", () => {
@@ -71,9 +81,9 @@ describe("BookmarkGalleryCard", () => {
 
 describe("BookmarkGalleryCard image refresh", () => {
   it("retries when the screenshot URL changes after a load error", () => {
-    const { rerender } = render(<BookmarkGalleryCard bookmark={makeBookmark()} onClick={vi.fn()} />);
+    const { container, rerender } = render(<BookmarkGalleryCard bookmark={makeBookmark()} onClick={vi.fn()} />);
     fireEvent.error(screen.getByAltText("Preview of Sunset photo"));
-    expect(screen.getByTestId("gallery-placeholder")).toBeInTheDocument();
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("placeholder.svg");
     rerender(<BookmarkGalleryCard bookmark={makeBookmark({ screenshot: "http://127.0.0.1:3210/media/bookmarks/bm-1/m-2" })} onClick={vi.fn()} />);
     expect(screen.getByAltText("Preview of Sunset photo")).toBeInTheDocument();
   });

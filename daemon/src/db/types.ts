@@ -16,7 +16,7 @@ export type PipelineFailureStage =
   | "embed"
   | "index";
 
-export type BookmarkMediaKind = "favicon" | "screenshot" | "image";
+export type BookmarkMediaKind = "favicon" | "screenshot" | "image" | "page-screenshot";
 
 export type SuggestionStatus = "pending" | "accepted" | "rejected";
 
@@ -30,6 +30,7 @@ export interface BookmarkRow {
   category_id: string | null;
   favicon_url: string | null;
   screenshot_url: string | null;
+  page_screenshot_url: string | null;
   is_pinned: 0 | 1;
   is_archived: 0 | 1;
   is_trashed: 0 | 1;

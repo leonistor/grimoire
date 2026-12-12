@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { resolvePrimaryBookmarkImage } from "@/lib/media-url";
 import { cn } from "@/lib/utils";
 import type { UIBookmark } from "@/hooks/use-bookmarks";
 
@@ -14,13 +15,17 @@ const MAX_TAGS = 3;
 
 /**
  * Image-first card for the gallery (masonry) view. A single native button, so
- * Tab / Enter / Space work with no extra key handling. Bookmarks without a
- * cached image (or whose image fails to load) get a placeholder tile.
+ * Tab / Enter / Space work with no extra key handling. The image follows the
+ * rendered-capture → OG-preview → placeholder fallback chain.
  */
 function BookmarkGalleryCardView({ bookmark, onClick, selectionMode, selected, onToggleSelect }: BookmarkGalleryCardProps) {
-  // Track which URL failed so a refreshed screenshot URL gets a fresh attempt.
+  // Track which URL failed so a refreshed capture or preview gets a fresh attempt.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const imageUrl = bookmark.screenshot && bookmark.screenshot !== failedUrl ? bookmark.screenshot : null;
+  const primaryImage = resolvePrimaryBookmarkImage({
+    pageScreenshot: bookmark.pageScreenshot !== failedUrl ? bookmark.pageScreenshot : null,
+    screenshot: bookmark.screenshot !== failedUrl ? bookmark.screenshot : null,
+    title: bookmark.title,
+  });
   const tags = bookmark.tags.slice(0, MAX_TAGS);
 
   const handleActivate = () => {
@@ -41,23 +46,14 @@ function BookmarkGalleryCardView({ bookmark, onClick, selectionMode, selected, o
           selected && "ring-2 ring-primary",
         )}
       >
-        {imageUrl ? (
-          <img
-            src={imageUrl}
-            alt={`Preview of ${bookmark.title}`}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailedUrl(imageUrl)}
-            className="block h-auto min-h-24 w-full bg-muted"
-          />
-        ) : (
-          <span
-            data-testid="gallery-placeholder"
-            className="flex aspect-[4/3] w-full flex-col items-center justify-center bg-muted p-4 text-muted-foreground"
-          >
-            <img src={bookmark.favicon} alt="" loading="lazy" className="h-8 w-8 rounded" />
-          </span>
-        )}
+        <img
+          src={primaryImage.url}
+          alt={primaryImage.alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedUrl(primaryImage.url)}
+          className="block h-auto min-h-24 w-full bg-muted"
+        />
         <span className="absolute inset-x-0 bottom-0 block bg-gradient-to-t from-black/80 via-black/50 to-transparent p-3 pt-8 text-white">
           <span className="line-clamp-2 block text-sm font-medium leading-snug">{bookmark.title}</span>
           <span className="block truncate text-xs text-white/80">{bookmark.domain}</span>

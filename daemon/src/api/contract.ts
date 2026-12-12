@@ -171,7 +171,8 @@ const bookmarkProperties = {
   }),
   category_id: nullable(stringSchema("Assigned category ID")),
   favicon_url: nullable(stringSchema("Cached favicon media path or URL")),
-  screenshot_url: nullable(stringSchema("Cached page preview media path or URL")),
+  screenshot_url: nullable(stringSchema("Cached OG preview image media path or URL")),
+  page_screenshot_url: nullable(stringSchema("Cached rendered page capture media path or URL")),
   is_pinned: integerSchema("Pinned flag, 0 or 1; maps Grimoire starred/favorite state", { enum: [0, 1] }),
   is_archived: integerSchema("Archived flag, 0 or 1", { enum: [0, 1] }),
   is_trashed: integerSchema("Trash flag, 0 or 1", { enum: [0, 1] }),
@@ -196,6 +197,7 @@ const bookmarkRequired = [
   "category_id",
   "favicon_url",
   "screenshot_url",
+  "page_screenshot_url",
   "is_pinned",
   "is_archived",
   "is_trashed",
@@ -266,7 +268,7 @@ const schemas = {
   BookmarkMedia: objectSchema(
     {
       id: stringSchema("Media cache record ID"),
-      kind: stringSchema("Media kind", { enum: ["favicon", "screenshot", "image"] }),
+      kind: stringSchema("Media kind", { enum: ["favicon", "screenshot", "page-screenshot", "image"] }),
       url: stringSchema("Local daemon media path"),
       source_url: stringSchema("Original media source URL", { format: "uri" }),
       media_type: stringSchema("Cached non-SVG image MIME type"),
@@ -280,9 +282,10 @@ const schemas = {
     {
       favicon: nullable(ref("BookmarkMedia")),
       screenshot: nullable(ref("BookmarkMedia")),
-      images: arrayOf(ref("BookmarkMedia"), "Cached extracted images"),
+      page_screenshot: nullable(ref("BookmarkMedia")),
+      images: arrayOf(ref("BookmarkMedia"), "Cached extracted images; always empty"),
     },
-    ["favicon", "screenshot", "images"],
+    ["favicon", "screenshot", "page_screenshot", "images"],
     "Cached local media available for a bookmark"
   ),
   BookmarkDetail: objectSchema(
@@ -2008,6 +2011,15 @@ const schemas = {
     ["server_url"],
     "Request to generate a Share Sheet shortcut for Apple Shortcuts"
   ),
+  PageScreenshotResult: objectSchema(
+    {
+      media_id: stringSchema("Media cache record ID for the rendered capture"),
+      url: stringSchema("Local media URL for the rendered capture"),
+    },
+    ["media_id", "url"],
+    "Rendered page capture stored in the local media cache"
+  ),
+  PageScreenshotResponse: envelope(ref("PageScreenshotResult"), "Rendered page capture response"),
   McpErrorResponse: objectSchema({ error: stringSchema("MCP failure message") }, ["error"]),
   DemoLoadResult: envelope(
     objectSchema(
@@ -2032,6 +2044,7 @@ const exampleBookmark = {
   category_id: "cat_ai",
   favicon_url: "/media/bookmarks/bm_123/favicon",
   screenshot_url: "/media/bookmarks/bm_123/screenshot",
+  page_screenshot_url: "/media/bookmarks/bm_123/page-screenshot",
   is_pinned: 0,
   is_archived: 0,
   is_trashed: 0,
@@ -2533,6 +2546,21 @@ export const apiContract = {
       responses: {
         "200": jsonResponse("Updated bookmark open metrics", ref("BookmarkResponse")),
         "404": problemResponse("Bookmark not found"),
+      },
+    },
+    {
+      method: "POST",
+      path: "/bookmarks/:id/screenshot",
+      tag: "Bookmarks",
+      summary: "Capture a rendered screenshot of one bookmark's page on demand.",
+      description:
+        "Uses a headless browser for one existing bookmark. The bookmark URL and every redirect target must be a public http(s) URL. The capture is stored as page-screenshot media and never replaces the OG preview.",
+      request: { pathParams: idParam() },
+      responses: {
+        "200": jsonResponse("Rendered page capture", ref("PageScreenshotResponse")),
+        "404": problemResponse("Bookmark not found"),
+        "422": problemResponse("Bookmark URL is not a public http(s) URL"),
+        "500": problemResponse("Page capture failed"),
       },
     },
     {

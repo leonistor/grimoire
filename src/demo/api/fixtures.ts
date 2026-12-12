@@ -49,6 +49,7 @@ function bookmark(input: BookmarkInput): DemoBookmark {
     category_id: input.category_id,
     favicon_url: null,
     screenshot_url: null,
+    page_screenshot_url: null,
     is_pinned: input.is_pinned ?? 0,
     is_archived: input.is_archived ?? 0,
     is_trashed: input.is_trashed ?? 0,

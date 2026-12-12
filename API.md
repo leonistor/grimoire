@@ -280,6 +280,7 @@ Content-Type: application/json
     "category_id": null,
     "favicon_url": null,
     "screenshot_url": null,
+    "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
     "is_pinned": 0,
     "is_archived": 0,
     "is_trashed": 0,
@@ -449,6 +450,7 @@ Content-Type: application/json
       "category_id": "cat_ai",
       "favicon_url": "/media/bookmarks/bm_123/favicon",
       "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+      "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
       "is_pinned": 0,
       "is_archived": 0,
       "is_trashed": 0,
@@ -623,6 +625,7 @@ Content-Type: application/json
     "category_id": "cat_ai",
     "favicon_url": "/media/bookmarks/bm_123/favicon",
     "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+    "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
     "is_pinned": 0,
     "is_archived": 0,
     "is_trashed": 0,
@@ -745,6 +748,7 @@ Content-Type: application/json
     "category_id": "cat_ai",
     "favicon_url": "/media/bookmarks/bm_123/favicon",
     "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+    "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
     "is_pinned": 0,
     "is_archived": 0,
     "is_trashed": 0,
@@ -780,6 +784,27 @@ Responses:
 |---|---|---|---|
 | `200` | application/json | `BookmarkResponse` | Updated bookmark open metrics |
 | `404` | application/problem+json | `ProblemDetails` | Bookmark not found |
+
+#### POST /bookmarks/:id/screenshot
+
+Capture a rendered screenshot of one bookmark's page on demand.
+
+Uses a headless browser for one existing bookmark. The bookmark URL and every redirect target must be a public http(s) URL. The capture is stored as page-screenshot media and never replaces the OG preview.
+
+Path parameters:
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `id` | string | yes | id path parameter |
+
+Responses:
+
+| Status | Content type | Schema | Description |
+|---|---|---|---|
+| `200` | application/json | `PageScreenshotResponse` | Rendered page capture |
+| `404` | application/problem+json | `ProblemDetails` | Bookmark not found |
+| `422` | application/problem+json | `ProblemDetails` | Bookmark URL is not a public http(s) URL |
+| `500` | application/problem+json | `ProblemDetails` | Page capture failed |
 
 #### DELETE /bookmarks/:id
 
@@ -1060,6 +1085,7 @@ Content-Type: application/json
       "category_id": "cat_ai",
       "favicon_url": "/media/bookmarks/bm_123/favicon",
       "screenshot_url": "/media/bookmarks/bm_123/screenshot",
+      "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
       "is_pinned": 0,
       "is_archived": 0,
       "is_trashed": 0,
@@ -2721,6 +2747,7 @@ Content-Type: application/json
       "category_id": "cat_ai",
       "favicon_url": null,
       "screenshot_url": null,
+      "page_screenshot_url": "/media/bookmarks/bm_123/page-screenshot",
       "is_pinned": 0,
       "is_archived": 0,
       "is_trashed": 0,
@@ -3121,7 +3148,8 @@ Legacy JSON error response
 | `status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `category_id` | string \| null | yes | Assigned category ID |
 | `favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3156,7 +3184,7 @@ Cached local media item
 | Field | Type | Required | Description |
 |---|---|---:|---|
 | `id` | string | yes | Media cache record ID |
-| `kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `url` | string | yes | Local daemon media path |
 | `source_url` | string | yes | Original media source URL |
 | `media_type` | string | yes | Cached non-SVG image MIME type |
@@ -3171,7 +3199,7 @@ Cached local media available for a bookmark
 |---|---|---:|---|
 | `favicon` | BookmarkMedia \| null | yes |  |
 | `favicon.id` | string | yes | Media cache record ID |
-| `favicon.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `favicon.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `favicon.url` | string | yes | Local daemon media path |
 | `favicon.source_url` | string | yes | Original media source URL |
 | `favicon.media_type` | string | yes | Cached non-SVG image MIME type |
@@ -3179,13 +3207,21 @@ Cached local media available for a bookmark
 | `favicon.alt` | string \| null | yes | Image alt text or preview label |
 | `screenshot` | BookmarkMedia \| null | yes |  |
 | `screenshot.id` | string | yes | Media cache record ID |
-| `screenshot.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `screenshot.url` | string | yes | Local daemon media path |
 | `screenshot.source_url` | string | yes | Original media source URL |
 | `screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
 | `screenshot.size_bytes` | integer | yes | Cached media byte size |
 | `screenshot.alt` | string \| null | yes | Image alt text or preview label |
-| `images` | array<BookmarkMedia> | yes | Cached extracted images |
+| `page_screenshot` | BookmarkMedia \| null | yes |  |
+| `page_screenshot.id` | string | yes | Media cache record ID |
+| `page_screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
+| `page_screenshot.url` | string | yes | Local daemon media path |
+| `page_screenshot.source_url` | string | yes | Original media source URL |
+| `page_screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
+| `page_screenshot.size_bytes` | integer | yes | Cached media byte size |
+| `page_screenshot.alt` | string \| null | yes | Image alt text or preview label |
+| `images` | array<BookmarkMedia> | yes | Cached extracted images; always empty |
 
 ### BookmarkDetail
 
@@ -3201,7 +3237,8 @@ Bookmark with extracted content
 | `status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `category_id` | string \| null | yes | Assigned category ID |
 | `favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3227,7 +3264,7 @@ Bookmark with extracted content
 | `media` | BookmarkMediaSet | yes |  |
 | `media.favicon` | BookmarkMedia \| null | yes |  |
 | `media.favicon.id` | string | yes | Media cache record ID |
-| `media.favicon.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `media.favicon.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `media.favicon.url` | string | yes | Local daemon media path |
 | `media.favicon.source_url` | string | yes | Original media source URL |
 | `media.favicon.media_type` | string | yes | Cached non-SVG image MIME type |
@@ -3235,13 +3272,21 @@ Bookmark with extracted content
 | `media.favicon.alt` | string \| null | yes | Image alt text or preview label |
 | `media.screenshot` | BookmarkMedia \| null | yes |  |
 | `media.screenshot.id` | string | yes | Media cache record ID |
-| `media.screenshot.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `media.screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `media.screenshot.url` | string | yes | Local daemon media path |
 | `media.screenshot.source_url` | string | yes | Original media source URL |
 | `media.screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
 | `media.screenshot.size_bytes` | integer | yes | Cached media byte size |
 | `media.screenshot.alt` | string \| null | yes | Image alt text or preview label |
-| `media.images` | array<BookmarkMedia> | yes | Cached extracted images |
+| `media.page_screenshot` | BookmarkMedia \| null | yes |  |
+| `media.page_screenshot.id` | string | yes | Media cache record ID |
+| `media.page_screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
+| `media.page_screenshot.url` | string | yes | Local daemon media path |
+| `media.page_screenshot.source_url` | string | yes | Original media source URL |
+| `media.page_screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
+| `media.page_screenshot.size_bytes` | integer | yes | Cached media byte size |
+| `media.page_screenshot.alt` | string \| null | yes | Image alt text or preview label |
+| `media.images` | array<BookmarkMedia> | yes | Cached extracted images; always empty |
 
 ### BookmarkDetailResponse
 
@@ -3258,7 +3303,8 @@ Single bookmark response
 | `data.status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `data.category_id` | string \| null | yes | Assigned category ID |
 | `data.favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `data.screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `data.screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `data.page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `data.is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `data.is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `data.is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3284,7 +3330,7 @@ Single bookmark response
 | `data.media` | BookmarkMediaSet | yes |  |
 | `data.media.favicon` | BookmarkMedia \| null | yes |  |
 | `data.media.favicon.id` | string | yes | Media cache record ID |
-| `data.media.favicon.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `data.media.favicon.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `data.media.favicon.url` | string | yes | Local daemon media path |
 | `data.media.favicon.source_url` | string | yes | Original media source URL |
 | `data.media.favicon.media_type` | string | yes | Cached non-SVG image MIME type |
@@ -3292,13 +3338,21 @@ Single bookmark response
 | `data.media.favicon.alt` | string \| null | yes | Image alt text or preview label |
 | `data.media.screenshot` | BookmarkMedia \| null | yes |  |
 | `data.media.screenshot.id` | string | yes | Media cache record ID |
-| `data.media.screenshot.kind` | "favicon" \| "screenshot" \| "image" | yes | Media kind |
+| `data.media.screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
 | `data.media.screenshot.url` | string | yes | Local daemon media path |
 | `data.media.screenshot.source_url` | string | yes | Original media source URL |
 | `data.media.screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
 | `data.media.screenshot.size_bytes` | integer | yes | Cached media byte size |
 | `data.media.screenshot.alt` | string \| null | yes | Image alt text or preview label |
-| `data.media.images` | array<BookmarkMedia> | yes | Cached extracted images |
+| `data.media.page_screenshot` | BookmarkMedia \| null | yes |  |
+| `data.media.page_screenshot.id` | string | yes | Media cache record ID |
+| `data.media.page_screenshot.kind` | "favicon" \| "screenshot" \| "page-screenshot" \| "image" | yes | Media kind |
+| `data.media.page_screenshot.url` | string | yes | Local daemon media path |
+| `data.media.page_screenshot.source_url` | string | yes | Original media source URL |
+| `data.media.page_screenshot.media_type` | string | yes | Cached non-SVG image MIME type |
+| `data.media.page_screenshot.size_bytes` | integer | yes | Cached media byte size |
+| `data.media.page_screenshot.alt` | string \| null | yes | Image alt text or preview label |
+| `data.media.images` | array<BookmarkMedia> | yes | Cached extracted images; always empty |
 
 ### BookmarkResponse
 
@@ -3315,7 +3369,8 @@ Single bookmark response
 | `data.status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `data.category_id` | string \| null | yes | Assigned category ID |
 | `data.favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `data.screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `data.screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `data.page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `data.is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `data.is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `data.is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3630,7 +3685,8 @@ One-click capture result
 | `bookmark.status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `bookmark.category_id` | string \| null | yes | Assigned category ID |
 | `bookmark.favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `bookmark.screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `bookmark.screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `bookmark.page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `bookmark.is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `bookmark.is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `bookmark.is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3670,7 +3726,8 @@ One-click capture response
 | `data.bookmark.status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `data.bookmark.category_id` | string \| null | yes | Assigned category ID |
 | `data.bookmark.favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `data.bookmark.screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `data.bookmark.screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `data.bookmark.page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `data.bookmark.is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `data.bookmark.is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `data.bookmark.is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -3850,7 +3907,8 @@ Bookmark search hit
 | `status` | "saved" \| "fetched" \| "extracted" \| "ai_enriched" \| "indexed" | yes | Pipeline status |
 | `category_id` | string \| null | yes | Assigned category ID |
 | `favicon_url` | string \| null | yes | Cached favicon media path or URL |
-| `screenshot_url` | string \| null | yes | Cached page preview media path or URL |
+| `screenshot_url` | string \| null | yes | Cached OG preview image media path or URL |
+| `page_screenshot_url` | string \| null | yes | Cached rendered page capture media path or URL |
 | `is_pinned` | 0 \| 1 | yes | Pinned flag, 0 or 1; maps Grimoire starred/favorite state |
 | `is_archived` | 0 \| 1 | yes | Archived flag, 0 or 1 |
 | `is_trashed` | 0 \| 1 | yes | Trash flag, 0 or 1 |
@@ -5520,6 +5578,25 @@ Request to generate a Share Sheet shortcut for Apple Shortcuts
 | `server_url` | string | yes | Origin of the Grimoire server as reachable from the device that runs the shortcut |
 | `name` | string | no | Name for the integration token created for this shortcut |
 | `category` | string | no | Optional root category name new bookmarks are filed under |
+
+### PageScreenshotResult
+
+Rendered page capture stored in the local media cache
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `media_id` | string | yes | Media cache record ID for the rendered capture |
+| `url` | string | yes | Local media URL for the rendered capture |
+
+### PageScreenshotResponse
+
+Rendered page capture response
+
+| Field | Type | Required | Description |
+|---|---|---:|---|
+| `data` | PageScreenshotResult | yes |  |
+| `data.media_id` | string | yes | Media cache record ID for the rendered capture |
+| `data.url` | string | yes | Local media URL for the rendered capture |
 
 ### McpErrorResponse
 

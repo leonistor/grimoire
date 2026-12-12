@@ -274,6 +274,15 @@ describe("BookmarkDetailContent — rendering", () => {
               size_bytes: 2048,
               alt: "Page preview",
             },
+            page_screenshot: {
+              id: "media-capture",
+              kind: "page-screenshot",
+              url: "http://127.0.0.1:3210/media/bookmarks/bm-1/capture",
+              source_url: "https://example.com/#playwright-capture",
+              media_type: "image/jpeg",
+              size_bytes: 4096,
+              alt: "Rendered page capture",
+            },
             images: [
               {
                 id: "media-image",
@@ -291,14 +300,12 @@ describe("BookmarkDetailContent — rendering", () => {
     );
 
     expect(screen.getByText("Media")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Page preview" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Rendered capture of Test Article" })).toHaveAttribute(
       "src",
-      "http://127.0.0.1:3210/media/bookmarks/bm-1/preview"
+      "http://127.0.0.1:3210/media/bookmarks/bm-1/capture"
     );
-    expect(screen.getByRole("img", { name: "Architecture diagram" })).toHaveAttribute(
-      "src",
-      "http://127.0.0.1:3210/media/bookmarks/bm-1/image"
-    );
+    expect(screen.queryByRole("img", { name: "Architecture diagram" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Page preview" })).not.toBeInTheDocument();
   });
 
   it("opens extracted markdown links as safe external links", () => {
