@@ -47,7 +47,7 @@ import { isDemoMode } from "@/demo/enabled";
 import { DemoInstallPrompt } from "@/components/DemoInstallPrompt";
 
 // Dialogs only needed after user interaction load on demand, keeping markdown
-// rendering, the import wizard, cmdk and the drawer out of the initial bundle.
+// rendering, the import wizard, cmdk and the sheet out of the initial bundle.
 const BookmarkDetail = lazy(() => import("@/components/BookmarkDetail").then((m) => ({ default: m.BookmarkDetail })));
 const ImportDialog = lazy(() => import("@/components/ImportDialog").then((m) => ({ default: m.ImportDialog })));
 const AIPalette = lazy(() => import("@/components/AIPalette").then((m) => ({ default: m.AIPalette })));
@@ -81,7 +81,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 /**
  * Escape that already belongs to something else. Radix dismissable layers (dialogs,
- * drawers, menus, selects, popovers) call preventDefault on the Escape they consume,
+ * sheets, menus, selects, popovers) call preventDefault on the Escape they consume,
  * and fields use Escape to cancel an edit, so neither may also clear the selection.
  */
 function isEscapeHandledElsewhere(e: KeyboardEvent): boolean {

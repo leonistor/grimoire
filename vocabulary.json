@@ -1,0 +1,43 @@
+{
+  "corpus": ["**/*.md", "**/*.ts", "**/*.tsx"],
+  "exclude": [
+    "CHANGELOG.md",
+    "docs/research/**",
+    "openspec/**",
+    "AGENTS.md",
+    "vocabulary.json",
+    "**/*.json",
+    "**/*.css",
+    "**/*.html",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.jpeg",
+    "**/*.webp",
+    "**/*.svg",
+    "**/*.ico",
+    "**/*.lock",
+    "**/*.lockb",
+    "**/*.yml",
+    "**/*.yaml",
+    "**/*.sh",
+    "**/*.mjs",
+    "**/*.js",
+    "**/*.py",
+    "**/*.txt",
+    "**/*.toml",
+    "public/**",
+    "dist/**",
+    "local/**"
+  ],
+  "terms": [
+    {
+      "canonical": "sheet",
+      "means": "the shadcn Sheet side panel used for bookmark detail and narrow-viewport navigation",
+      "retires": ["drawer"],
+      "notes": "Drawer names the removed vaul primitive; the development guide's sentence saying it is not part of the app is kept as an allow entry"
+    }
+  ],
+  "allow": [
+    { "phrase": "vaul Drawer primitive is not part of the app", "reason": "records the removed primitive so the pair cannot come back unnoticed" }
+  ]
+}

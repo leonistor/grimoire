@@ -99,3 +99,14 @@ is git-ignored and never enters version control.
 - Preserve unrelated working-tree changes. Do not revert user edits unless explicitly asked.
 - Keep changes tightly scoped to the requested task and current release constraints.
 - Do not commit, push, publish release artifacts, or move tasks to `done` unless the user asks or the workflow explicitly requires it.
+
+## Vocabulary
+
+The docs terminology standard is `vocabulary.json`: bookmark detail and narrow-viewport navigation
+use the shadcn **Sheet**; the removed vaul Drawer primitive is retired in docs and comments. The
+table below is generated from the config by `vocab table --write AGENTS.md` and checked by
+`vocab table --check AGENTS.md`.
+
+| canonical | means | retires | notes |
+| --- | --- | --- | --- |
+| **sheet** | the shadcn Sheet side panel used for bookmark detail and narrow-viewport navigation | *drawer* | Drawer names the removed vaul primitive; the development guide's sentence saying it is not part of the app is kept as an allow entry |
