@@ -99,3 +99,12 @@ is git-ignored and never enters version control.
 - Preserve unrelated working-tree changes. Do not revert user edits unless explicitly asked.
 - Keep changes tightly scoped to the requested task and current release constraints.
 - Do not commit, push, publish release artifacts, or move tasks to `done` unless the user asks or the workflow explicitly requires it.
+
+## Icons
+
+The `lucide-react` rule above stays for existing UI. Icon decisions for new work
+follow `~/.config/opencode/cookbook/icons.md` (2026-12-18): Master Icons is the
+default for new Astro/React screens, with one library per surface. Look every name
+up in the installed catalog instead of inventing one, keep accessible names when
+swapping, and use the `better-icons` CLI only for brand/mixed-set lookup — not an
+icon MCP.

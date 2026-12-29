@@ -50,3 +50,4 @@ coverage/
 # Internal development artifacts not suitable for the public repo
 docs/superpowers/
 docs/presentations/
+NOTES.md

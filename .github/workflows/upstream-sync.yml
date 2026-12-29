@@ -61,15 +61,23 @@ jobs:
           LATEST_TAG: ${{ steps.diff.outputs.latest_tag }}
         run: |
           TITLE="chore: upstream catch-up"
-          BODY=$(cat <<EOF
-          upstream/main is ${AHEAD} commit(s) ahead of \`${BASE_BRANCH}\`, at \`${UPSTREAM_SHA}\`.
-          Latest upstream release tag: \`${LATEST_TAG}\`.
-
-          This is a signal, not an auto-merge. Follow \`CATCHUP.md\`: merge the upstream
-          release tag into \`${BASE_BRANCH}\`, forward it into \`feat/access\` and
-          \`feat/vocabulary\`, and run \`npm run check\` before the next release tag.
-          EOF
-          )
+          BODY=$(printf '%s\n' \
+            "upstream/main is ${AHEAD} commit(s) ahead of \`${BASE_BRANCH}\`, at \`${UPSTREAM_SHA}\`." \
+            "Latest upstream release tag: \`${LATEST_TAG}\`." \
+            "" \
+            "This is a signal, not an auto-merge. Follow \`CATCHUP.md\`: merge the upstream" \
+            "release tag into \`${BASE_BRANCH}\`, forward it into \`feat/access\` and" \
+            "\`feat/vocabulary\`, and run \`npm run check\` before the next release tag.")
+          {
+            echo "### ${TITLE}"
+            echo
+            echo "$BODY"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::upstream/main is ${AHEAD} commit(s) ahead of ${BASE_BRANCH} (latest tag: ${LATEST_TAG})"
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.has_issues')" != "true" ]; then
+            echo "Issues are disabled on this repository; skipping the catch-up issue."
+            exit 0
+          fi
           NUMBER=$(gh issue list --state open --limit 100 --json number,title \
             --jq '.[] | select(.title == "chore: upstream catch-up") | .number' | head -n 1)
           if [ -n "$NUMBER" ]; then
