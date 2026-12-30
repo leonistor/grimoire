@@ -72,7 +72,9 @@ describe("OrganizationAgent", () => {
       .all(duplicateA.id, duplicateB.id);
     expect(duplicateRows.every((row) => row.is_trashed === 0)).toBe(true);
     expect(duplicateSuggestions(db)).toHaveLength(1);
-  });
+    // 2,001 sqlite-vec queries can exceed the default 5s timeout once the
+    // agent yields to the event loop (previously the timeout timer was starved).
+  }, 20_000);
 
   it("suggests identical-looking bookmarks for review without trashing either", async () => {
     const { db, older, newer, agent } = await seedDuplicatePair();
@@ -144,6 +146,53 @@ describe("OrganizationAgent", () => {
       )
       .get()?.count ?? 0;
     expect(merges).toBe(0);
+  });
+
+  it("yields during analysis so concurrent health-check ticks are served", async () => {
+    const { settingsManager } = await import("../settings.js");
+    const { OrganizationAgent } = await import("../ai/organization-agent.js");
+    settingsManager.write({
+      ai: { embeddings: { provider: "ollama", model: "test-model" } },
+    } as Partial<Settings>);
+
+    const db = makeTestDb();
+    const bookmarks = new BookmarkRepository(db);
+    const embeddings = new EmbeddingRepository(db);
+
+    const duplicateA = bookmarks.create("https://duplicates.example.com/a", "Duplicate A");
+    const duplicateB = bookmarks.create("https://duplicates.example.com/b", "Duplicate B");
+    embeddings.upsert(duplicateA.id, "test-model", duplicateVector());
+    embeddings.upsert(duplicateB.id, "test-model", nearDuplicateVector());
+
+    for (let index = 0; index < 1_000; index += 1) {
+      const bookmark = bookmarks.create(
+        `https://filler-${index}.example.com/resource`,
+        `Filler ${index}`
+      );
+      embeddings.upsert(bookmark.id, "test-model", fillerVector(index));
+    }
+
+    let lastTick = Date.now();
+    let maxGapMs = 0;
+    let ticks = 0;
+    // Stands in for repeated /health requests while the agent runs on the event loop.
+    const ticker = setInterval(() => {
+      const now = Date.now();
+      maxGapMs = Math.max(maxGapMs, now - lastTick);
+      lastTick = now;
+      ticks += 1;
+    }, 10);
+
+    try {
+      await new OrganizationAgent(db).run();
+    } finally {
+      clearInterval(ticker);
+      maxGapMs = Math.max(maxGapMs, Date.now() - lastTick);
+    }
+
+    expect(ticks).toBeGreaterThan(3);
+    expect(maxGapMs).toBeLessThan(500);
+    expect(duplicateSuggestions(db)).toHaveLength(1);
   });
 
   it("does not suggest a pair again once it was reviewed, in either order", async () => {

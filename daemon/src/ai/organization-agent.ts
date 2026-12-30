@@ -56,6 +56,13 @@ const MAX_EMBEDDINGS_FOR_DUPLICATE_SCAN = 2_000;
 /** Number of nearest neighbors checked per bookmark when sqlite-vec is available. */
 const DUPLICATE_NEAREST_NEIGHBOR_LIMIT = 10;
 
+/**
+ * Iterations of a CPU-heavy loop between macrotask yields. Keeps each
+ * synchronous stretch short enough that HTTP requests (notably /health) and
+ * timers are served while the scheduled agent run is in progress.
+ */
+const YIELD_EVERY_ITERATIONS = 25;
+
 // ─── Agent ────────────────────────────────────────────────────────────────────
 
 export class OrganizationAgent {
@@ -122,7 +129,9 @@ export class OrganizationAgent {
       let found = 0;
       const seenPairs = new Set<string>();
 
-      for (const embedding of embeddings) {
+      for (let i = 0; i < embeddings.length; i++) {
+        if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
+        const embedding = embeddings[i];
         const nearest = this.embRepo.findNearest(model, embedding.vector, {
           limit: DUPLICATE_NEAREST_NEIGHBOR_LIMIT,
           excludeBookmarkId: embedding.bookmarkId,
@@ -161,6 +170,7 @@ export class OrganizationAgent {
     let found = 0;
 
     for (let i = 0; i < embeddings.length; i++) {
+      if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
       for (let j = i + 1; j < embeddings.length; j++) {
         const sim = cosineSimilarity(embeddings[i].vector, embeddings[j].vector);
         if (sim < DUPLICATE_THRESHOLD) continue;
@@ -224,7 +234,9 @@ export class OrganizationAgent {
 
     // Build a map: category_id → mean embedding vector
     const embMap = new Map<string, number[]>();
-    for (const cat of categories) {
+    for (let i = 0; i < categories.length; i++) {
+      if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
+      const cat = categories[i];
       if (cat.bookmark_count < MIN_CATEGORY_BOOKMARKS) continue;
 
       const catEmbeddings = embeddings.filter(
@@ -250,6 +262,7 @@ export class OrganizationAgent {
     const candidates: MergeCandidate[] = [];
 
     for (let i = 0; i < catIds.length; i++) {
+      if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
       for (let j = i + 1; j < catIds.length; j++) {
         const idA = catIds[i];
         const idB = catIds[j];
@@ -272,7 +285,9 @@ export class OrganizationAgent {
     // the useful cards rather than whichever pairs happened to be iterated first.
     candidates.sort((a, b) => b.confidence - a.confidence);
 
-    for (const candidate of candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
+      const candidate = candidates[i];
       if (mergedIds.has(candidate.idA) || mergedIds.has(candidate.idB)) continue;
       found++;
 
@@ -319,6 +334,11 @@ export class OrganizationAgent {
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  /** Hand control back to the event loop so pending HTTP requests and timers can run. */
+  private async yieldToEventLoop(): Promise<void> {
+    await Bun.sleep(0);
+  }
 
   private countActiveBookmarks(): number {
     return (
