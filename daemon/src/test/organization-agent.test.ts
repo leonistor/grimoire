@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -188,6 +188,57 @@ describe("OrganizationAgent", () => {
     } finally {
       clearInterval(ticker);
       maxGapMs = Math.max(maxGapMs, Date.now() - lastTick);
+    }
+
+    expect(ticks).toBeGreaterThan(3);
+    expect(maxGapMs).toBeLessThan(500);
+    expect(duplicateSuggestions(db)).toHaveLength(1);
+  });
+
+  it("yields during the fallback duplicate scan when sqlite-vec is unavailable", async () => {
+    const { settingsManager } = await import("../settings.js");
+    const { OrganizationAgent } = await import("../ai/organization-agent.js");
+    settingsManager.write({
+      ai: { embeddings: { provider: "ollama", model: "test-model" } },
+    } as Partial<Settings>);
+
+    const noVectorIndex = spyOn(
+      EmbeddingRepository.prototype,
+      "isVectorIndexAvailable"
+    ).mockReturnValue(false);
+    const db = makeTestDb();
+    const bookmarks = new BookmarkRepository(db);
+    const embeddings = new EmbeddingRepository(db);
+
+    const duplicateA = bookmarks.create("https://duplicates.example.com/a", "Duplicate A");
+    const duplicateB = bookmarks.create("https://duplicates.example.com/b", "Duplicate B");
+    embeddings.upsert(duplicateA.id, "test-model", duplicateVector());
+    embeddings.upsert(duplicateB.id, "test-model", nearDuplicateVector());
+
+    for (let index = 0; index < 900; index += 1) {
+      const bookmark = bookmarks.create(
+        `https://filler-${index}.example.com/resource`,
+        `Filler ${index}`
+      );
+      embeddings.upsert(bookmark.id, "test-model", fillerVector(index));
+    }
+
+    let lastTick = Date.now();
+    let maxGapMs = 0;
+    let ticks = 0;
+    const ticker = setInterval(() => {
+      const now = Date.now();
+      maxGapMs = Math.max(maxGapMs, now - lastTick);
+      lastTick = now;
+      ticks += 1;
+    }, 1);
+
+    try {
+      await new OrganizationAgent(db).run();
+    } finally {
+      clearInterval(ticker);
+      maxGapMs = Math.max(maxGapMs, Date.now() - lastTick);
+      noVectorIndex.mockRestore();
     }
 
     expect(ticks).toBeGreaterThan(3);

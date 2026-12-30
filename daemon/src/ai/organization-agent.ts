@@ -172,6 +172,9 @@ export class OrganizationAgent {
     for (let i = 0; i < embeddings.length; i++) {
       if (i > 0 && i % YIELD_EVERY_ITERATIONS === 0) await this.yieldToEventLoop();
       for (let j = i + 1; j < embeddings.length; j++) {
+        // One outer iteration can itself be long, so yield inside the inner
+        // scan as well when sqlite-vec is unavailable.
+        if (j > 0 && j % 256 === 0) await this.yieldToEventLoop();
         const sim = cosineSimilarity(embeddings[i].vector, embeddings[j].vector);
         if (sim < DUPLICATE_THRESHOLD) continue;
 
